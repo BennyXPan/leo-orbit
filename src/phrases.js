@@ -57,10 +57,11 @@ export const prompts = new Map([
   ["我帮你查一下。", "lookup"],
   ["我在，怎么啦？", "hello"],
   ["这句我收到了。你接着说。", "heard"],
-  ["嗨，我是利奥，今天想聊点什么？", "audition"],
-  ["我是 Leo，你可以叫我利奥。", "about"],
+  ["嗨，我是 Leo，今天想聊点什么？", "audition-en1"],
+  ["我是 Leo。", "about-en1"],
+  ["你可以叫我 Leo。", "name-en1"],
   [
-    "我是 Leo，你可以叫我利奥。我能查资料、解答常识，也能帮你回顾项目和练习面试。",
-    "abilities",
+    "我是 Leo。我能查资料、解答常识，也能帮你回顾项目和练习面试。",
+    "abilities-en1",
   ],
 ]);

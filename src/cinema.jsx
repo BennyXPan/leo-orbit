@@ -66,6 +66,74 @@ export function Cinema({
       accumulator = 0,
       fallback;
     const trace = new Float32Array(32);
+    // Reuse the same twelve vectors on every frame, including the head.
+    const mousePath = new Float32Array(24);
+    const pointer = mousePath.subarray(0, 2);
+    let tracking = false,
+      seeded = false,
+      rest = Infinity,
+      lens = 0,
+      speed = 0;
+
+    function leave() {
+      tracking = false;
+      rest = Infinity;
+    }
+
+    function follow(dt, enabled, w, h, radius) {
+      if (!enabled) {
+        leave();
+        speed = lens = 0;
+        seeded = false;
+        return;
+      }
+      const u = 0.5 + 0.5 * dx,
+        v = 0.5 - 0.5 * dy;
+      // Only the sky responds. Avoid lighting up captions or other controls.
+      const inside = tracking && (w >= 555 && h <= 550 ? u < 0.48 : v > 0.39);
+      const presence = inside
+        ? Math.max(
+            live.current.hovering ? 0.23 : 0,
+            Math.min(1, 1.72 - rest * 2.8),
+          )
+        : 0;
+      lens = approach(lens, presence, 1 - Math.exp(-dt * (inside ? 18 : 11)));
+      rest += dt;
+      if (lens < 0.001 && !presence) {
+        lens = speed = 0;
+        seeded = false;
+        return;
+      }
+      const jump = Math.hypot((u - pointer[0]) * w, (v - pointer[1]) * h);
+      if (inside && (!seeded || jump > 2.5 * radius)) {
+        for (let i = 0; i < mousePath.length; i += 2) {
+          mousePath[i] = u;
+          mousePath[i + 1] = v;
+        }
+        seeded = true;
+      }
+      if (inside) {
+        const head = 1 - Math.exp(-dt * 53);
+        pointer[0] = approach(pointer[0], u, head);
+        pointer[1] = approach(pointer[1], v, head);
+      }
+      // Each link follows the previous one with a 22 ms lag regardless
+      // of screen refresh rate. The tail naturally folds into the head.
+      const k = dt / (dt + 0.022);
+      for (let i = 2; i < mousePath.length; i++) {
+        mousePath[i] = approach(mousePath[i], mousePath[i - 2], k);
+      }
+      const last = mousePath.length - 2;
+      speed = Math.min(
+        1,
+        (Math.hypot(
+          (pointer[0] - mousePath[last]) * w,
+          (pointer[1] - mousePath[last + 1]) * h,
+        ) /
+          radius) *
+          1.58,
+      );
+    }
 
     // A press and a key stroke add angular velocity. No camera shake or
     // displacement. Keyboard/assistive button activations are zero-detail clicks.
@@ -99,6 +167,9 @@ export function Cinema({
       cancelAnimationFrame(frame);
       frame = 0;
       prev = 0;
+      leave();
+      seeded = false;
+      lens = speed = 0;
       impulse = thrust = 0;
       fallback?.cancel();
     }
@@ -178,6 +249,8 @@ export function Cinema({
       if (detail) focus = 0.63;
       if (story) focus = 0;
       const moving =
+        rest < 0.42 ||
+        speed > 0.03 ||
         Math.abs(Number(hearing) - listen) > 0.004 ||
         Math.abs(detail - map) > 0.004 ||
         Math.abs(story - lake) > 0.004 ||
@@ -293,7 +366,18 @@ export function Cinema({
           0.38,
           listen,
         );
+      follow(
+        dt,
+        !still && !hearing && listen < 0.04 && !detail && !story,
+        w,
+        h,
+        radius / ratio,
+      );
       engine.render({
+        lens,
+        speed,
+        pointer,
+        mousePath,
         size: [W, H],
         center: [centerX, H - centerY],
         radius,
@@ -324,10 +408,27 @@ export function Cinema({
       clear();
     }
     function move(e) {
-      if (e.pointerType === "mouse") {
-        dx = (e.clientX / innerWidth) * 2 - 1;
-        dy = (e.clientY / innerHeight) * 2 - 1;
+      if (
+        e.pointerType !== "mouse" ||
+        media.matches ||
+        !(e.target instanceof Element) ||
+        !encounter?.contains(e.target)
+      ) {
+        leave();
+        return;
       }
+      dx = (e.clientX / innerWidth) * 2 - 1;
+      dy = (e.clientY / innerHeight) * 2 - 1;
+      if (
+        e.target.closest(
+          ".console, .talkConsole, header, dialog, [role=dialog], .dialog",
+        )
+      ) {
+        leave();
+        return;
+      }
+      tracking = true;
+      rest = 0;
     }
     const onVisibility = () => (document.hidden ? sleep() : wake());
     const events = ["pointerdown", "click", "input"];
@@ -338,6 +439,8 @@ export function Cinema({
       });
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pointermove", move, { passive: true });
+    encounter?.addEventListener("pointerleave", leave);
+    window.addEventListener("blur", leave);
     media.addEventListener("change", wake);
     el.addEventListener("webglcontextlost", lost);
     el.addEventListener("webglcontextrestored", init);
@@ -352,6 +455,8 @@ export function Cinema({
       el.removeEventListener("webglcontextlost", lost);
       el.removeEventListener("webglcontextrestored", init);
       window.removeEventListener("pointermove", move);
+      encounter?.removeEventListener("pointerleave", leave);
+      window.removeEventListener("blur", leave);
       media.removeEventListener("change", wake);
       for (const type of events)
         encounter?.removeEventListener(type, accelerate, true);

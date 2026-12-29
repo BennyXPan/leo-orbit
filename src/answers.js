@@ -2,7 +2,7 @@ import { lookup } from "../knowledge/lookup.js";
 import { clean, relevant } from "./vault.js";
 import { wakeCommand } from "./wake.js";
 
-const about = "我是 Leo，你可以叫我利奥。";
+const about = "我是 Leo。";
 const capabilities =
   about + "我能查资料、解答常识，也能帮你回顾项目和练习面试。";
 const here = () => {
@@ -39,7 +39,13 @@ export function answerFor(raw, name = "", notes = [], prev = null) {
   )
     return { answer: "我在，怎么啦？", followup: "你能做什么？" };
   if (
-    /^(?:你是谁|你叫什么(?:名字)?|你是谁呀|介绍一下你自己|做个自我介绍|你是干嘛的|他是谁|whoareyou|你是leo|你是利奥)$/.test(
+    /^(?:你叫什么(?:名字)?|怎么称呼你|你的名字(?:是什么)?|你叫啥(?:名字)?)$/.test(
+      q,
+    )
+  )
+    return { answer: "你可以叫我 Leo。", followup: "你能回答什么？" };
+  if (
+    /^(?:你是谁|你是谁呀|介绍一下你自己|做个自我介绍|你是干嘛的|他是谁|whoareyou|你是leo|你是利奥)$/.test(
       q,
     )
   )

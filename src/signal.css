@@ -1,0 +1,168 @@
+.encounter .talkControls .speakNow:has(.leoSignal) {
+  overflow: visible;
+  --signal-gain: 0;
+  --signal-rgb: 149 211 255;
+}
+.encounter .talkControls .speakNow:has([data-source="output"]) {
+  --signal-rgb: 255 212 166;
+}
+.encounter .talkControls .speakNow:has(.leoSignal)::before {
+  transform: scale(calc(1 + var(--signal-gain) * 0.085));
+  border-color: rgb(var(--signal-rgb) / calc(0.38 + var(--signal-gain) * 0.6));
+  box-shadow:
+    0 0 calc(4px + var(--signal-gain) * 23px)
+      rgb(var(--signal-rgb) / calc(0.04 + var(--signal-gain) * 0.54)),
+    inset 0 0 calc(var(--signal-gain) * 11px) rgb(var(--signal-rgb) / 0.39);
+  transition: none;
+  pointer-events: none;
+}
+.encounter .leoSignal {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 11px);
+  width: 156px;
+  height: 34px;
+  transform: translateX(-50%);
+  display: block;
+  color: rgb(var(--signal-rgb));
+}
+.encounter .leoSignal canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 4px rgb(var(--signal-rgb) / 0.48));
+}
+.encounter .talkConsole:has(.leoSignal) {
+  bottom: max(49px, env(safe-area-inset-bottom) + 42px, 7%);
+}
+.encounter .console:has(.leoSignal, .hangup) {
+  bottom: max(57px, env(safe-area-inset-bottom) + 48px, 9.5%);
+}
+.encounter .console:has(.leoSignal) .notice {
+  top: auto;
+  bottom: calc(100% + 6px);
+  font-size: 13px;
+  min-height: 20px;
+  max-width: 92%;
+}
+.encounter .console:has(.leoSignal) .notice.autoSignal {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-height: 650px) {
+  .encounter .leoSignal {
+    top: calc(100% + 9px);
+    width: 130px;
+    height: 26px;
+  }
+  .encounter .talkConsole:has(.leoSignal),
+  .encounter .console:has(.leoSignal, .hangup) {
+    bottom: max(39px, env(safe-area-inset-bottom) + 36px);
+  }
+  .encounter[data-reply="false"] .talkConsole:has(.leoSignal) {
+    top: 51%;
+    gap: 10px;
+  }
+  .encounter[data-reply="true"] .talkConsole:has(.leoSignal) {
+    top: 41%;
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .encounter .talkControls .speakNow:has(.leoSignal)::before {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+/* One continuous polished rim. The transparent mask never covers the content. */
+@property --leo-glint {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes leo-glint-turn {
+  from {
+    --leo-glint: 0deg;
+  }
+  to {
+    --leo-glint: 360deg;
+  }
+}
+dialog.memory[open],
+dialog.dialog.leoGlass[open] {
+  isolation: isolate;
+}
+dialog.memory[open] {
+  overflow: hidden;
+  border: none;
+  box-shadow:
+    inset 0 0 0 1px #e2eeff38,
+    0 24px 120px #0006;
+}
+dialog.memory[open] .sheet {
+  max-height: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff35 transparent;
+}
+dialog.memory[open]::after,
+dialog.dialog.leoGlass[open]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--leo-glint) at 50% 48%,
+    #eff9ff 0deg,
+    #baeaffaf 5deg,
+    #a9d7ff29 21deg,
+    #78aeff05 65deg,
+    #b9dffe42 95deg,
+    #d0c3ff12 121deg,
+    #f7d7c12b 139deg,
+    #ffd9a990 154deg,
+    #fffcf2 162deg,
+    #ffebd8ae 166deg,
+    #ffd69d40 177deg,
+    #dfa7ff0d 211deg,
+    #abdbff45 242deg,
+    #ffffffaa 252deg,
+    #afcdff36 260deg,
+    #87c0ff0f 303deg,
+    #a7ceff36 327deg,
+    #c2e3ff97 350deg,
+    #ffffff 358deg,
+    #eff9ff 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: leo-glint-turn 6.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.memory[open]::after,
+  dialog.dialog.leoGlass[open]::after {
+    animation: none;
+  }
+}
+@supports not ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
+  dialog.memory[open]::after,
+  dialog.dialog.leoGlass[open]::after {
+    display: none;
+  }
+}

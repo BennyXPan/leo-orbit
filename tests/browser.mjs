@@ -15,6 +15,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({
     locale: "zh-CN",
+    reducedMotion: "no-preference",
     viewport: { width: 1440, height: 900 },
   });
   const capture = async (name) => {
@@ -55,7 +56,23 @@ try {
     };
     window.speechSynthesis.speak = (u) => window.swaps.push(u.text);
     navigator.mediaDevices.getUserMedia = async () => {
-      const stream = new AudioContext().createMediaStreamDestination().stream;
+      const ctx = new AudioContext();
+      const dest = ctx.createMediaStreamDestination();
+      const tone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      tone.connect(gain);
+      gain.connect(dest);
+      tone.start();
+      await ctx.resume();
+      const stream = dest.stream;
+      window.volume = gain.gain;
+      const [track] = stream.getAudioTracks();
+      const stopTrack = track.stop.bind(track);
+      track.stop = () => {
+        stopTrack();
+        ctx.close();
+      };
       window.tracks.push(...stream.getAudioTracks());
       return stream;
     };
@@ -103,6 +120,15 @@ try {
   assert.equal(await page.evaluate(() => window.sessions.length), 0);
   assert.equal(await page.getByRole("button", { name: "设置称呼" }).count(), 0);
   await click("打开菜单");
+  const glint = () =>
+    page
+      .locator("dialog[open]")
+      .evaluate((el) =>
+        getComputedStyle(el, "::after").getPropertyValue("--leo-glint"),
+      );
+  const angle = await glint();
+  await page.waitForTimeout(180);
+  assert.notEqual(await glint(), angle);
   await capture("menu");
   await click("设置");
   await capture("settings");
@@ -112,7 +138,21 @@ try {
   await voice(1);
   await heading("我在听");
   await page.getByText("持续聆听中", { exact: false }).waitFor();
+  await page.locator('.leoSignal[data-source="input"] canvas').waitFor();
+  const signal = (above) =>
+    page.waitForFunction((above) => {
+      const el = document.querySelector(".speakNow");
+      const gain = Number(
+        getComputedStyle(el).getPropertyValue("--signal-gain"),
+      );
+      return above ? gain > 0.45 : gain < 0.05;
+    }, above);
+  await signal(false);
+  await page.evaluate(() => (volume.value = 0.14));
+  await signal(true);
   await capture("listening");
+  await page.evaluate(() => (volume.value = 0));
+  await signal(false);
   await page.evaluate(() => current.onerror({ error: "no-speech" }));
   await page.waitForFunction(() => sessions.length > 1);
   await page.evaluate(() => current.onend());
@@ -134,6 +174,7 @@ try {
   await heading("小雨");
   await voice(5);
   await click("挂断");
+  assert.equal(await page.locator(".leoSignal").count(), 0);
   assert.equal(
     await page.evaluate(() => tracks.every((t) => t.readyState === "ended")),
     true,

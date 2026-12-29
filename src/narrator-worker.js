@@ -1,6 +1,6 @@
 // No speech text is sent to the network. The model consumes Mandarin phoneme IDs.
 const sampleRate = 22050;
-let ort, session, lexicon;
+let ort, session, lexicon, assetRoot, nameAudio;
 let cancelled = 0;
 const stops = new Map([
   ["。", 69],
@@ -21,7 +21,6 @@ const rare = new Map(
 );
 const words = new Map(
   Object.entries({
-    leo: "利奥",
     ai: "人工智能",
     agent: "智能体",
     agents: "智能体",
@@ -178,6 +177,7 @@ async function unpack(root, file) {
 }
 
 async function prepare(root) {
+  assetRoot = root;
   const [runtime, dict, model, wasm] = await Promise.all([
     import(/* @vite-ignore */ root + "ort-1.23.2.mjs"),
     unpack(root, "zh-v1.json.gz"),
@@ -212,6 +212,58 @@ function segment(text) {
   return chunks;
 }
 
+// Use /ˈliːoʊ/ for the standalone name. The Mandarin model does not have an
+// English phone inventory. The short, gain-matched asset is also in the cues.
+async function englishName() {
+  if (!nameAudio) {
+    const data = await unpack(assetRoot, "leo-en-1.pcm");
+    nameAudio = Float32Array.from(
+      new Int16Array(data.buffer, data.byteOffset, data.byteLength / 2),
+      (n) => n / 32768,
+    );
+  }
+  return nameAudio;
+}
+function edge(samples, begin, end) {
+  let i = 0,
+    j = samples.length;
+  while (i < j && Math.abs(samples[i]) < 0.005) i++;
+  while (j > i && Math.abs(samples[j - 1]) < 0.005) j--;
+  const y = samples.slice(Math.max(0, i - begin), j + end);
+  for (let i = 0; i < Math.min(100, y.length / 2); i++) {
+    y[i] *= i / 100;
+    y[y.length - 1 - i] *= i / 100;
+  }
+  return y;
+}
+async function say(text, id) {
+  const parts = [];
+  const words = text.split(/(\bleo\b)/gi);
+  for (const word of words) {
+    if (!word || id <= cancelled) continue;
+    if (/^leo$/i.test(word)) {
+      parts.push(await englishName());
+      continue;
+    }
+    const normalized = normalize(word);
+    const punctuation = normalized.match(/^[。.,?!:;、—…]+/);
+    if (parts.length && punctuation)
+      parts.push(
+        new Float32Array(/[。.!?]/.test(punctuation[0]) ? 4800 : 3300),
+      );
+    const line = normalized.replace(/^[。.,?!:;、—…]+/, "");
+    if (!line) continue;
+    for (const chunk of segment(line)) {
+      if (id <= cancelled) return [];
+      if (!/[\p{L}\p{N}]/u.test(chunk)) continue;
+      const x = await synthesize(chunk);
+      parts.push(words.length === 1 ? x : edge(x, 800, 450));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+  return parts;
+}
+
 let queue = Promise.resolve();
 self.onmessage = ({ data }) => {
   const { id, action, root, text } = data;
@@ -226,12 +278,7 @@ self.onmessage = ({ data }) => {
         self.postMessage({ id });
         return;
       }
-      const parts = [];
-      for (const chunk of segment(normalize(text))) {
-        if (id <= cancelled) return;
-        parts.push(await synthesize(chunk));
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      const parts = await say(text, id);
       if (id <= cancelled) return;
       if (!parts.length) throw new Error("Empty utterance");
       const samples =

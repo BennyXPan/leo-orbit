@@ -197,7 +197,7 @@ function engine(callbacks, level, update) {
     if (t !== task) return;
     if (!api) throw Error("语音包暂时无法加载，可在设置中选择设备声音。");
     t.generating = true;
-    const pcm = await api.render(text.replace(/\bleo\b/gi, "利奥"));
+    const pcm = await api.render(text);
     t.generating = false;
     if (t !== task) return;
     const buffer = ctx.createBuffer(1, pcm.samples.length, pcm.sampleRate);
@@ -206,7 +206,7 @@ function engine(callbacks, level, update) {
   }
   function device(t, voice, line) {
     return new Promise((resolve, reject) => {
-      const u = new SpeechSynthesisUtterance(line.replace(/\bleo\b/gi, "利奥"));
+      const u = new SpeechSynthesisUtterance(line);
       u.voice = voice;
       u.lang = voice.lang;
       u.rate = 1.05;
@@ -407,7 +407,7 @@ function engine(callbacks, level, update) {
     };
     const visible = () => {
       if (document.hidden) hide();
-      else prime([START, "我是 Leo，你可以叫我利奥。", "我在，怎么啦？"]);
+      else prime([START, "我是 Leo。", "我在，怎么啦？"]);
     };
     visible();
     window.addEventListener("pagehide", hide);

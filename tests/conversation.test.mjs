@@ -177,7 +177,7 @@ test("浏览器撤回临时结果后不提交已撤回的文字", (t) => {
 });
 
 test("最终识别确认为扬声器回音时，丢弃早先的临时误识别", (t) => {
-  const s = simulate(t, { playback: "我是 Leo，你可以叫我利奥。" });
+  const s = simulate(t, { playback: "我是 Leo。" });
   s.mic.emit([result("我说", false)]);
   s.mic.emit([result("我是利奥")]);
   s.advance(3000);

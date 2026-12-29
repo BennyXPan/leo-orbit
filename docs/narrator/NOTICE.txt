@@ -21,3 +21,8 @@ See ONNXRUNTIME-LICENSE.txt and ONNXRUNTIME-NOTICES.txt.
 fflate 0.8.2
 https://www.npmjs.com/package/fflate/v/0.8.2
 The browser ES module provides gzip decoding on browsers without DecompressionStream. See FFLATE-LICENSE.txt.
+
+English name pronunciation (leo-en-1.pcm and matching portions of fixed clips)
+Synthesized with sherpa-onnx using Kokoro-82M v1.1-zh by hexgrad. Pitch and level were adjusted for use within Mandarin phrases. No Kokoro weights are bundled.
+Model source: https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
+Model license: Apache-2.0 (see VOICE-LICENSE in the repository root).

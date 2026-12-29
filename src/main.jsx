@@ -27,6 +27,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { Cinema } from "./cinema.jsx";
+import { Signal } from "./signal";
 import { Composer } from "./composer.jsx";
 import { readAll, save, remove, clean } from "./vault.js";
 import { answerFor, nameOK, examples } from "./answers.js";
@@ -155,7 +156,7 @@ function Memory({
                 onClick={() =>
                   voice.phase !== "idle"
                     ? voice.hush()
-                    : voice.speak("嗨，我是利奥，今天想聊点什么？", speaker)
+                    : voice.speak("嗨，我是 Leo，今天想聊点什么？", speaker)
                 }
               >
                 {voice.phase !== "idle" ? (
@@ -257,7 +258,7 @@ function Memory({
                   onClick={() =>
                     voice.phase !== "idle"
                       ? voice.hush()
-                      : voice.speak("嗨，我是利奥，今天想聊点什么？", speaker)
+                      : voice.speak("嗨，我是 Leo，今天想聊点什么？", speaker)
                   }
                 >
                   {voice.phase !== "idle" ? (
@@ -879,6 +880,16 @@ function App() {
                 ) : (
                   <Mic size={25} />
                 )}
+                <Signal
+                  level={voice.level}
+                  source={
+                    phase === "speaking"
+                      ? "output"
+                      : capturing && phase === "listening"
+                        ? "input"
+                        : null
+                  }
+                />
               </button>
               <button
                 onClick={toggleSound}
@@ -889,7 +900,14 @@ function App() {
               </button>
             </div>
             {(notice || capturing || voice.preparing) && !panel && (
-              <p className="notice" role="status">
+              <p
+                className={
+                  notice || voice.status || voice.preparing
+                    ? "notice"
+                    : "notice autoSignal"
+                }
+                role="status"
+              >
                 {!notice && <AudioLines size={15} />} {notice || liveState}
               </p>
             )}

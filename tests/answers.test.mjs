@@ -19,8 +19,9 @@ test("新访客始终自行决定称呼", () => {
   assert.equal(nameOK("123456789012345678901"), false);
 });
 test("唤醒词、身份和能力", () => {
-  for (const q of ["Leo，你是谁？", "利奥，你叫什么名字？", "你好里奥你是谁"])
-    assert.match(answerFor(q).answer, /我是 Leo/);
+  for (const q of ["Leo，你是谁？", "你好里奥你是谁"])
+    assert.equal(answerFor(q).answer, "我是 Leo。");
+  assert.equal(answerFor("利奥，你叫什么名字？").answer, "你可以叫我 Leo。");
   for (const q of ["你能回答什么？", "你能做什么", "你能回答哪些问题"])
     assert.match(answerFor(q).answer, /常识/);
 });
