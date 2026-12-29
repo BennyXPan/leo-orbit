@@ -222,7 +222,9 @@ async function englishName() {
       (n) => n / 32768,
     );
   }
-  return nameAudio;
+  // A standalone utterance transfers its buffer to the audio thread. Keep
+  // the cached PCM owned by this worker for subsequent uses of the name.
+  return nameAudio.slice();
 }
 function edge(samples, begin, end) {
   let i = 0,

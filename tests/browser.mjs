@@ -184,6 +184,32 @@ try {
     "continuous turns with one speaker",
     await page.evaluate(() => audio.map((a) => a[0].toFixed(2))),
   );
+  // Exercise the warmed production worker. Sending an isolated name to the
+  // player must leave the name sample available for the next mixed sentence.
+  const english = await page.evaluate(async () => {
+    const url = performance
+      .getEntriesByType("resource")
+      .map((e) => e.name)
+      .find((s) =>
+        /\/narrator(?:-(?!worker-)[\w-]+)?\.js$/.test(new URL(s).pathname),
+      );
+    if (!url) throw Error("Voice module not loaded");
+    const narrator = await import(url);
+    const { samples: name } = await narrator.render("Leo");
+    const { samples: greeting } = await narrator.render("你好，Leo");
+    const { samples: again } = await narrator.render("LEO");
+    return (
+      name.length > 2205 &&
+      greeting.length > name.length &&
+      name.length === again.length &&
+      name.every(
+        (x, i) =>
+          x === again[i] && x === greeting[greeting.length - name.length + i],
+      )
+    );
+  });
+  assert(english, "English name missing in repeated or mixed synthesis");
+  console.log("PASS English pronunciation across three utterances");
   await click("关闭朗读");
   await click("开始说话");
   await heading("我在听");
