@@ -245,6 +245,15 @@ try {
   await click("打开菜单");
   await click("设置");
   await capture("phone-settings");
+  await click("返回菜单");
+  await page.setViewportSize({ width: 667, height: 320 });
+  await page
+    .locator(".sheet")
+    .evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await click("设置");
+  assert.equal(await page.locator(".sheet").evaluate((el) => el.scrollTop), 0);
+  await click("返回菜单");
+  await click("关闭菜单");
   const guest = await browser.newPage({
     viewport: { width: 390, height: 844 },
     isMobile: true,

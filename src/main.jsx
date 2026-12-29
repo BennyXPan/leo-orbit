@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Mic,
@@ -94,8 +94,8 @@ function Memory({
     return () =>
       window.speechSynthesis?.removeEventListener("voiceschanged", changed);
   }, []);
-  useEffect(() => {
-    dialog.current?.scrollTo(0, 0);
+  useLayoutEffect(() => {
+    dialog.current?.querySelector(".sheet")?.scrollTo(0, 0);
     dialog.current
       ?.querySelector("header button:last-child")
       ?.focus({ preventScroll: true });
