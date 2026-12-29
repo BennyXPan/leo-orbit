@@ -86,34 +86,34 @@ button:active {
 .cosmos canvas {
   opacity: 0;
 }
-.cosmos:not(:has(canvas[data-frame])):before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 38%;
-  translate: -50% -50%;
-  width: max(116vw, 106svh);
-  aspect-ratio: 18/11;
-  background: url("/horizon.jpg") no-repeat center/cover;
-  mask-image: linear-gradient(transparent, black 18% 60%, transparent 84%);
+.cosmos::before {
   transition:
-    width 0.78s,
-    top 0.78s;
-  animation: drift 9s ease-in-out infinite alternate;
+    width 0.7s,
+    top 0.7s;
+  animation: drift 11s 1s ease-in-out infinite alternate;
+}
+/* Draw over the aligned poster, then release it after the crossfade. */
+.cosmos:has(canvas[data-frame])::before {
+  visibility: hidden;
+  transition: visibility 0s 210ms;
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cosmos canvas[data-frame] {
+    transition: opacity 200ms ease-out;
+  }
 }
 @keyframes drift {
   from {
-    transform: rotate(-4deg) scale(0.97);
+    opacity: 1;
   }
   to {
-    transform: rotate(5deg) scale(1.06);
-    filter: brightness(1.14);
+    opacity: 0.89;
   }
 }
 .encounter:is(.answered, .typing) .cosmos:before {
   width: max(105vw, 89svh);
   top: 32%;
-  animation-duration: 3s;
 }
 .encounter:after {
   content: "";

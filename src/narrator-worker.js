@@ -1,19 +1,21 @@
 // No speech text is sent to the network. The model consumes Mandarin phoneme IDs.
-const sampleRate = 22050;
-let ort, session, lexicon, assetRoot, nameAudio;
+const sampleRate = 24000;
+let ort, session, lexicon, styles, nameAudio;
 let cancelled = 0;
-const stops = new Map([
-  ["。", 69],
-  [".", 69],
-  ["?", 70],
-  ["!", 71],
-  [",", 72],
-  ["、", 72],
-  [":", 72],
-  [";", 72],
-  ["—", 72],
-  ["…", 72],
-]);
+const stops = new Map(
+  Object.entries({
+    ";": 1,
+    ":": 2,
+    ",": 3,
+    "、": 3,
+    ".": 4,
+    "。": 4,
+    "!": 5,
+    "?": 6,
+    "—": 9,
+    "…": 10,
+  }),
+);
 const digits = "零一二三四五六七八九";
 // Rare element glyphs outside the supplied dictionary, paired by pronunciation.
 const rare = new Map(
@@ -103,56 +105,55 @@ function normalize(text) {
     .replace(/[。!?,:;、—…]+/g, (s) => s[0]);
 }
 
+// Kokoro v1.1 expects zero padding and a style embedding selected by the
+// number of unpadded phoneme IDs. The embedded dictionary includes tone IDs.
 function encode(text) {
-  const ids = [1]; // BOS. Each syllable and pause has one trailing pad.
+  const ids = [0];
   for (let i = 0; i < text.length;) {
-    const pause = stops.get(text[i]);
-    if (pause) {
-      if (ids.length > 1) ids.push(pause, 0);
+    const c = text[i];
+    if (stops.has(c)) {
+      if (ids.length > 1) ids.push(stops.get(c));
       i++;
       continue;
     }
-    let size = Math.min(10, text.length - i);
-    let match;
-    for (; size > 0; size--) {
-      match = lexicon[text.slice(i, i + size)];
-      if (typeof match === "string") break;
+    let n = Math.min(10, text.length - i),
+      entry;
+    while (n > 0) {
+      entry = lexicon[text.slice(i, i + n)];
+      if (entry) break;
+      n--;
     }
-    if (!size) {
-      if (/\p{Script=Han}/u.test(String.fromCodePoint(text.codePointAt(i))))
-        throw new Error("Unknown spoken character");
+    if (!entry) {
       i++;
       continue;
     }
-    // The compact dictionary stores one character per ID, offset by 48.
-    for (let j = 0; j < match.length; j++) ids.push(match.charCodeAt(j) - 48);
-    i += size;
+    for (const sound of entry) ids.push(sound.charCodeAt(0));
+    i += n;
   }
-  if (ids.length < 5) throw new Error("No pronounceable characters");
-  if (ids[ids.length - 2] < 69) ids.push(69, 0);
-  ids.push(2);
+  if (ids.length < 2 || ids.length > 508) throw Error("Unsupported phrase");
+  if (ids.at(-1) > 10) ids.push(4);
+  ids.push(0);
   return BigInt64Array.from(ids, BigInt);
 }
-
 async function synthesize(text) {
   const ids = encode(text);
-  const { output } = await session.run({
-    input: new ort.Tensor("int64", ids, [1, ids.length]),
-    input_lengths: new ort.Tensor(
-      "int64",
-      BigInt64Array.of(BigInt(ids.length)),
-      [1],
+  const offset = 256 * (ids.length - 2);
+  const { audio } = await session.run({
+    tokens: new ort.Tensor("int64", ids, [1, ids.length]),
+    style: new ort.Tensor(
+      "float32",
+      styles.subarray(offset, offset + 256),
+      [1, 256],
     ),
-    scales: new ort.Tensor("float32", Float32Array.of(0.48, 0.89, 0.26), [3]),
+    speed: new ort.Tensor("float32", Float32Array.of(1.19), [1]),
   });
-  const samples = output.data;
+  const samples = audio.data;
   let peak = 0;
   for (const x of samples) peak = Math.max(peak, Math.abs(x));
-  if (!Number.isFinite(peak) || peak < 0.002)
-    throw new Error("No speech output");
-  const gain = Math.min(3, 0.9 / peak);
+  if (!Number.isFinite(peak) || peak < 0.002) throw Error("No speech output");
+  const gain = Math.min(1.25, 0.93 / peak);
   for (let i = 0; i < samples.length; i++) samples[i] *= gain;
-  return samples;
+  return edge(samples, 800, 1600);
 }
 
 // GitHub Pages may serve .gz as a raw file or apply HTTP Content-Encoding.
@@ -177,29 +178,39 @@ async function unpack(root, file) {
 }
 
 async function prepare(root) {
-  assetRoot = root;
-  const [runtime, dict, model, wasm] = await Promise.all([
+  const bytes = new Uint8Array(114261456);
+  const [runtime, dict, bank, wasm, english] = await Promise.all([
     import(/* @vite-ignore */ root + "ort-1.23.2.mjs"),
-    unpack(root, "zh-v1.json.gz"),
-    unpack(root, "chaowen-83a526-int8.onnx.gz"),
+    unpack(root, "zh11.json.gz"),
+    unpack(root, "iris.bin"),
     unpack(root, "ort-1.23.2.wasm.gz"),
+    unpack(root, "leo-en-iris.pcm"),
+    ...[0, 1, 2, 3].map(async (i) => {
+      const part = await unpack(root, "zh11-" + i + ".bin.gz");
+      if (part.byteLength !== Math.min(28800000, bytes.length - i * 28800000))
+        throw Error("Incomplete model");
+      bytes.set(part, i * 28800000);
+    }),
   ]);
   ort = runtime;
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmBinary = wasm;
   ort.env.logLevel = "error";
   lexicon = JSON.parse(new TextDecoder().decode(dict));
-  session = await ort.InferenceSession.create(model, {
+  styles = new Float32Array(bank.buffer);
+  nameAudio = Float32Array.from(
+    new Int16Array(english.buffer),
+    (n) => n / 32768,
+  );
+  session = await ort.InferenceSession.create(bytes, {
     executionProviders: ["wasm"],
   });
-  await synthesize("我在。");
 }
-
 function segment(text) {
   const chunks = [];
-  while (text.length > 42) {
-    let cut = 42;
-    for (let i = 41; i >= 12; i--) {
+  while (text.length > 24) {
+    let cut = 24;
+    for (let i = 23; i >= 9; i--) {
       if (stops.has(text[i])) {
         cut = i + 1;
         break;
@@ -212,20 +223,6 @@ function segment(text) {
   return chunks;
 }
 
-// Use /ˈliːoʊ/ for the standalone name. The Mandarin model does not have an
-// English phone inventory. The short, gain-matched asset is also in the cues.
-async function englishName() {
-  if (!nameAudio) {
-    const data = await unpack(assetRoot, "leo-en-1.pcm");
-    nameAudio = Float32Array.from(
-      new Int16Array(data.buffer, data.byteOffset, data.byteLength / 2),
-      (n) => n / 32768,
-    );
-  }
-  // A standalone utterance transfers its buffer to the audio thread. Keep
-  // the cached PCM owned by this worker for subsequent uses of the name.
-  return nameAudio.slice();
-}
 function edge(samples, begin, end) {
   let i = 0,
     j = samples.length;
@@ -244,7 +241,7 @@ async function say(text, id) {
   for (const word of words) {
     if (!word || id <= cancelled) continue;
     if (/^leo$/i.test(word)) {
-      parts.push(await englishName());
+      parts.push(nameAudio.slice());
       continue;
     }
     const normalized = normalize(word);
@@ -259,7 +256,7 @@ async function say(text, id) {
       if (id <= cancelled) return [];
       if (!/[\p{L}\p{N}]/u.test(chunk)) continue;
       const x = await synthesize(chunk);
-      parts.push(words.length === 1 ? x : edge(x, 800, 450));
+      parts.push(words.length === 1 ? x : edge(x, 700, 380));
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }

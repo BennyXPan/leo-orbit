@@ -52,7 +52,7 @@ SPDX-License-Identifier: Unicode-3.0
 
 Wikipedia excerpts (when requested): respective article contributors, adapted to brief plain-text introductions. See the article link shown with each excerpt. CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 
-The 26 fixed voice clips use the same Chaowen int8 model for Mandarin as in-browser synthesis. The English name uses a separate pronunciation sample. See narrator/NOTICE.txt and the adjacent license files.
+The 34 fixed voice clips and in-browser synthesis use the same blended Kokoro v1.1-zh voice. See narrator/NOTICE.txt and the adjacent license files.
 
 
 react

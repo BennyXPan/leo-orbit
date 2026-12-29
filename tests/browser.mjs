@@ -184,8 +184,25 @@ try {
     "continuous turns with one speaker",
     await page.evaluate(() => audio.map((a) => a[0].toFixed(2))),
   );
+  assert.equal(
+    await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .some((r) => r.name.includes("zh11-")),
+    ),
+    false,
+  );
+  await ask("我是谁", "你是 小雨");
+  await voice(6);
+  await voice(7);
+  await click("Leo 首页");
   // Exercise the warmed production worker. Sending an isolated name to the
   // player must leave the name sample available for the next mixed sentence.
+  await page.waitForFunction(() =>
+    performance
+      .getEntriesByType("resource")
+      .some((r) => r.name.includes("/narrator") && r.name.includes(".js")),
+  );
   const english = await page.evaluate(async () => {
     const url = performance
       .getEntriesByType("resource")
@@ -221,7 +238,7 @@ try {
     await page.evaluate(() => tracks.every((t) => t.readyState === "ended")),
     true,
   );
-  await click("我的记忆");
+  await click("我的资料");
   await page.getByText("我周五面试", { exact: true }).waitFor();
   await click("关闭菜单");
   await page.reload();
@@ -229,13 +246,17 @@ try {
   await click("关闭朗读");
   await ask("我是谁", "你是 小雨");
   await ask("我的面试在什么时候？", "周五");
-  await click("查看记忆");
+  await click("查看资料");
   await click("删除记忆");
   await click("确认删除");
-  await page.locator("li").waitFor({ state: "detached" });
+  await page.locator(".memo").waitFor({ state: "detached" });
   await click("返回菜单");
   await click("设置");
   await click("清除称呼");
+  await page
+    .getByRole("button", { name: "清除称呼" })
+    .waitFor({ state: "hidden" });
+  await click("关闭菜单");
   await ask("我是谁", "还不知道");
   await page.setViewportSize({ width: 390, height: 844 });
   await click("开始说话");

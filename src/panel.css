@@ -1,0 +1,392 @@
+dialog.memory[open] {
+  --soft: #e3eeffbc;
+  --edge: #e1ebff24;
+  --wash: #eef4ff0d;
+  --round: 16px;
+  width: min(392px, calc(100vw - 32px));
+  border-radius: 31px;
+  background:
+    radial-gradient(110% 55% at 0 0, #b4d6ff15, transparent),
+    linear-gradient(138deg, #252838cb, #161923ac 55%, #222332bd);
+  backdrop-filter: blur(46px) saturate(143%);
+  -webkit-backdrop-filter: blur(46px) saturate(143%);
+}
+dialog.memory[open] .sheet {
+  gap: 0;
+  min-height: 0;
+  isolation: isolate;
+  padding: 20px;
+  scroll-padding: 20px;
+  border-radius: inherit;
+}
+dialog.memory .sheet > * {
+  flex-shrink: 0;
+}
+dialog.memory .sheet header {
+  margin: 0 0 18px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+dialog.memory header h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-weight: 510;
+  font-size: 19px;
+  letter-spacing: 0.01em;
+}
+dialog.memory header h2 img {
+  width: 32px;
+}
+dialog.memory .sheet button {
+  border: 1px solid transparent;
+  padding: 0 12px;
+  min-height: 46px;
+  border-radius: var(--round);
+  font-size: 15px;
+  box-shadow: none;
+  gap: 8px;
+  color: #f3f6fe;
+  cursor: pointer;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s,
+    color 0.18s;
+  white-space: normal;
+  line-height: 1.48;
+}
+dialog.memory .sheet button::after,
+dialog.memory .sheet button::before {
+  display: none;
+}
+dialog.memory .sheet svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.65;
+  flex: none;
+}
+dialog.memory .sheet header button {
+  border-radius: 50%;
+  height: 44px;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background-color: var(--wash);
+  border-color: var(--edge);
+}
+dialog.memory .sheet button:focus-visible,
+dialog.memory .sheet input:focus-visible {
+  outline: 2px solid #bcdfff;
+  outline-offset: 1px;
+}
+dialog.memory .sheet .microActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+dialog.memory .sheet .microActions button {
+  height: 78px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px 9px;
+  padding: 8px 13px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background-color: var(--wash);
+  background-image: linear-gradient(128deg, #9ecbff10, transparent);
+}
+dialog.memory .sheet .microActions button + button {
+  background-image: linear-gradient(128deg, #ffd7b610, transparent);
+}
+dialog.memory .sheet .microActions button:first-child svg {
+  color: #bfdeff;
+}
+dialog.memory .sheet .microActions button:last-child svg {
+  color: #ffdec5;
+}
+dialog.memory .sheet small {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  text-align: left;
+}
+dialog.memory .sheet .microActions small {
+  width: 100%;
+  font-size: 12px;
+}
+dialog.memory .sheet .panelRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  min-height: 49px;
+  background-color: transparent;
+  margin: 0;
+}
+dialog.memory .sheet .panelRow small {
+  margin-left: auto;
+}
+dialog.memory .sheet .panelRow svg:first-child {
+  color: #e1e9f9;
+}
+dialog.memory .sheet .panelRow svg:last-child {
+  margin-left: auto;
+  color: #e6efff90;
+  width: 16px;
+}
+dialog.memory .sheet .panelRow small + svg {
+  margin-left: 0;
+}
+dialog.memory .choices {
+  gap: 1px;
+}
+dialog.memory .sheet .choices .panelRow:last-child {
+  margin-top: 8px;
+  position: relative;
+}
+dialog.memory .sheet .choices .panelRow:last-child::before {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -5px;
+  left: 11px;
+  right: 11px;
+  height: 1px;
+  background: var(--edge);
+}
+dialog.memory .sheet :is(h3, label) {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #e3e8f3;
+  margin: 0 0 10px;
+}
+dialog.memory .sheet p,
+dialog.memory footer {
+  font-size: 14px;
+  line-height: 1.75;
+  color: #dde4f0;
+  margin: 9px 0 14px;
+  overflow-wrap: anywhere;
+}
+dialog.memory footer {
+  font-size: 12.5px;
+  margin: 18px 0 0;
+  color: var(--soft);
+  padding: 13px 1px 0;
+  border-top: 1px solid var(--edge);
+}
+dialog.memory .prefsGroup {
+  margin: 0 0 18px;
+}
+dialog.memory .sourceBox,
+dialog.memory .voiceChoice,
+dialog.memory .memo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 18px;
+  padding: 14px;
+  border: 1px solid var(--edge);
+  background-color: var(--wash);
+}
+dialog.memory .sheet .voiceChoice > svg,
+dialog.memory .sheet .sourceBox > svg {
+  width: 26px;
+  height: 26px;
+  color: #b6dbff;
+}
+dialog.memory .sheet .voiceChoice strong {
+  font-weight: 540;
+}
+dialog.memory .sheet .voiceChoice button,
+dialog.memory .sheet .nickLine button,
+dialog.memory .sheet .connect {
+  margin-left: auto;
+  background-color: #e2eeff14;
+  border-color: var(--edge);
+  min-height: 44px;
+  border-radius: 14px;
+  padding: 0 13px;
+}
+dialog.memory .sheet .voiceChoice button svg,
+dialog.memory .sheet .nickLine button svg {
+  width: 15px;
+}
+dialog.memory .sheet .segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 4px;
+  border-radius: 18px;
+  border: 1px solid var(--edge);
+  background: #080f2033;
+}
+dialog.memory .sheet .segmented button {
+  padding: 0;
+  min-height: 44px;
+  font-size: 14px;
+  border-radius: 13px;
+  color: #c8d4e9;
+}
+dialog.memory .sheet .segmented button[aria-pressed="true"] {
+  background-color: #ffffff24;
+  border-color: #ffffff2e;
+  box-shadow:
+    0 4px 10px #0002,
+    inset 0 1px #fff1;
+  color: white;
+}
+dialog.memory .nickLine {
+  display: flex;
+  gap: 9px;
+}
+dialog.memory .sheet input:not([hidden]) {
+  padding: 0 14px;
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+  min-height: 46px;
+  font-size: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background-color: #080f2033;
+}
+dialog.memory .sheet .connect {
+  width: 100%;
+  color: #edf6ff;
+  background-color: #bedfff1c;
+  margin: 2px 0 10px;
+}
+dialog.memory .sourceBox div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+dialog.memory .sheet .sourceBox :is(h3, p) {
+  margin: 0;
+}
+dialog.memory .sheet .sourceBox h3 {
+  font-size: 16px;
+  color: white;
+}
+dialog.memory .sheet .sourceBox p {
+  font-size: 13px;
+  color: var(--soft);
+}
+dialog.memory .sheet .dangerLink {
+  color: #ffc0b4;
+  font-size: 14px;
+  margin-top: 5px;
+}
+dialog.memory .dataList,
+dialog.memory .chronicle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+dialog.memory .sheet :is(.turn, .fileCard) {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  background-color: var(--wash);
+  padding: 12px 14px;
+  border-color: var(--edge);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+dialog.memory .sheet .fileCard svg:last-child {
+  margin-left: auto;
+}
+dialog.memory .sheet .turn {
+  display: block;
+}
+dialog.memory .sheet .turn span {
+  font-size: 13px;
+  color: var(--soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 4px;
+}
+dialog.memory .sheet strong {
+  font-weight: 500;
+}
+dialog.memory .sheet .memo {
+  justify-content: space-between;
+  padding: 7px 8px 7px 13px;
+}
+dialog.memory .sheet .memo p {
+  margin: 0;
+}
+dialog.memory .sheet .confirmBox button {
+  background-color: #ffffff10;
+  margin-right: 4px;
+}
+dialog.memory article,
+dialog.memory blockquote {
+  font-size: 15px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+dialog.memory blockquote {
+  margin: 0 0 16px;
+  padding: 12px;
+  background: #bcdfff14;
+  border-radius: 12px;
+}
+dialog.memory .sheet time {
+  margin-top: 7px;
+  color: #cbdff9;
+}
+dialog.memory .sheet button:disabled {
+  opacity: 0.54;
+  cursor: wait;
+}
+.encounter .nextQuery {
+  overflow-wrap: anywhere;
+  max-width: min(100%, 430px);
+}
+@media (hover: hover) {
+  dialog.memory[open] .sheet button:not(:disabled):hover {
+    background-color: #e8f1ff1b;
+    border-color: #fff2;
+  }
+}
+@media (max-width: 415px) {
+  dialog.memory[open] {
+    width: calc(100vw - 24px);
+    max-width: none;
+    right: 12px;
+    top: max(12px, env(safe-area-inset-top));
+    border-radius: 26px;
+  }
+  dialog.memory[open] .sheet {
+    padding: 16px;
+  }
+  dialog.memory .sheet .microActions button {
+    padding: 7px 10px;
+    font-size: 14px;
+  }
+  dialog.memory .sheet .segmented button {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.memory[open] {
+    animation: none;
+  }
+}

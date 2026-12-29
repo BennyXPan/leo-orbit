@@ -138,7 +138,7 @@ export function answerFor(raw, name = "", notes = [], prev = null) {
     return {
       answer:
         (name ? "我记得你叫 " + name + "。" : "") +
-        "还没记下你的近况。试试说，记住我在准备产品面试。",
+        "还没有最近的资料。连接项目文件夹后，我就能帮你回顾进展。",
       action: "notes",
     };
   if (/^(?:练习面试|模拟面试|如何准备产品面试|帮我练习面试|面试我)$/.test(q))
@@ -157,7 +157,7 @@ export function answerFor(raw, name = "", notes = [], prev = null) {
   if (fact) return fact;
   if (personal || /^(你|他|她|咱)/.test(q))
     return {
-      answer: "我还没找到相关记录。可以先告诉我要记住的事。",
+      answer: "资料里还没有这条记录。可以连接相关的文件夹。",
       action: "notes",
     };
   if (

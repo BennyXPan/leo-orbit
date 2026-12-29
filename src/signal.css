@@ -152,7 +152,7 @@ dialog.dialog.leoGlass[open]::after {
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: leo-glint-turn 6.4s linear infinite;
+  animation: leo-glint-turn 16s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.memory[open]::after,

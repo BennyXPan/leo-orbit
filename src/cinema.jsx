@@ -10,7 +10,6 @@ export function Cinema({
   phase = "idle",
   level,
   compact = false,
-  hovering = false,
   angle = 0,
   typing = false,
   engaged = false,
@@ -24,13 +23,12 @@ export function Cinema({
       phase,
       level,
       compact,
-      hovering,
       angle,
       typing,
       engaged,
     };
     refresh.current?.();
-  }, [scene, phase, level, compact, hovering, angle, typing, engaged]);
+  }, [scene, phase, level, compact, angle, typing, engaged]);
 
   useEffect(() => {
     const el = canvas.current,
@@ -43,11 +41,7 @@ export function Cinema({
       t = 1.01,
       orbit = 0,
       flight = 0,
-      receive = 0,
-      x = 0,
-      y = 0,
-      dx = 0,
-      dy = 0;
+      receive = 0;
     let map = 0,
       lake = 0,
       pulse = 0,
@@ -55,7 +49,7 @@ export function Cinema({
       listen = 0,
       scan = 0,
       twist = 0,
-      hover = 0,
+      arrival = 0,
       shrink = 0,
       aim = 0,
       depth = 0,
@@ -66,73 +60,43 @@ export function Cinema({
       accumulator = 0,
       fallback;
     const trace = new Float32Array(32);
-    // Reuse the same twelve vectors on every frame, including the head.
-    const mousePath = new Float32Array(24);
-    const pointer = mousePath.subarray(0, 2);
+    // The contact is measured in horizon radii. Its position and the pressure
+    // ease separately, so withdrawing a finger releases the same patch of gas.
+    const pointer = new Float32Array(2);
     let tracking = false,
-      seeded = false,
-      rest = Infinity,
+      px = 0,
+      py = 0,
       lens = 0,
-      speed = 0;
+      settling = false;
 
     function leave() {
       tracking = false;
-      rest = Infinity;
     }
-
-    function follow(dt, enabled, w, h, radius) {
+    function follow(dt, enabled, cx, cy, radius) {
       if (!enabled) {
-        leave();
-        speed = lens = 0;
-        seeded = false;
+        lens = 0;
+        settling = false;
         return;
       }
-      const u = 0.5 + 0.5 * dx,
-        v = 0.5 - 0.5 * dy;
-      // Only the sky responds. Avoid lighting up captions or other controls.
-      const inside = tracking && (w >= 555 && h <= 550 ? u < 0.48 : v > 0.39);
-      const presence = inside
-        ? Math.max(
-            live.current.hovering ? 0.23 : 0,
-            Math.min(1, 1.72 - rest * 2.8),
-          )
-        : 0;
-      lens = approach(lens, presence, 1 - Math.exp(-dt * (inside ? 18 : 11)));
-      rest += dt;
-      if (lens < 0.001 && !presence) {
-        lens = speed = 0;
-        seeded = false;
-        return;
+      const x = (px - cx) / radius,
+        y = (cy - py) / radius;
+      const d = tracking ? Math.hypot(x, y) : Infinity;
+      const a = Math.max(0, Math.min(1, (1.29 - d) / 0.32));
+      const pressure = a * a * (3 - 2 * a);
+      if (pressure) {
+        const k = lens < 0.001 ? 1 : 1 - Math.exp(-dt * 24);
+        pointer[0] = approach(pointer[0], x, k);
+        pointer[1] = approach(pointer[1], y, k);
       }
-      const jump = Math.hypot((u - pointer[0]) * w, (v - pointer[1]) * h);
-      if (inside && (!seeded || jump > 2.5 * radius)) {
-        for (let i = 0; i < mousePath.length; i += 2) {
-          mousePath[i] = u;
-          mousePath[i + 1] = v;
-        }
-        seeded = true;
-      }
-      if (inside) {
-        const head = 1 - Math.exp(-dt * 53);
-        pointer[0] = approach(pointer[0], u, head);
-        pointer[1] = approach(pointer[1], v, head);
-      }
-      // Each link follows the previous one with a 22 ms lag regardless
-      // of screen refresh rate. The tail naturally folds into the head.
-      const k = dt / (dt + 0.022);
-      for (let i = 2; i < mousePath.length; i++) {
-        mousePath[i] = approach(mousePath[i], mousePath[i - 2], k);
-      }
-      const last = mousePath.length - 2;
-      speed = Math.min(
-        1,
-        (Math.hypot(
-          (pointer[0] - mousePath[last]) * w,
-          (pointer[1] - mousePath[last + 1]) * h,
-        ) /
-          radius) *
-          1.58,
+      lens = approach(
+        lens,
+        pressure,
+        1 - Math.exp(-dt * (pressure > lens ? 21 : 12)),
       );
+      if (lens < 0.001) lens = 0;
+      settling =
+        Math.abs(lens - pressure) > 0.001 ||
+        (pressure > 0 && Math.hypot(pointer[0] - x, pointer[1] - y) > 0.002);
     }
 
     // A press and a key stroke add angular velocity. No camera shake or
@@ -168,8 +132,8 @@ export function Cinema({
       frame = 0;
       prev = 0;
       leave();
-      seeded = false;
-      lens = speed = 0;
+      settling = false;
+      lens = 0;
       impulse = thrust = 0;
       fallback?.cancel();
     }
@@ -209,6 +173,7 @@ export function Cinema({
     }
     function init() {
       try {
+        arrival = 0;
         engine = makeHorizon(el);
         wake();
       } catch (error) {
@@ -249,8 +214,8 @@ export function Cinema({
       if (detail) focus = 0.63;
       if (story) focus = 0;
       const moving =
-        rest < 0.42 ||
-        speed > 0.03 ||
+        arrival < 1.3 ||
+        settling ||
         Math.abs(Number(hearing) - listen) > 0.004 ||
         Math.abs(detail - map) > 0.004 ||
         Math.abs(story - lake) > 0.004 ||
@@ -291,9 +256,7 @@ export function Cinema({
         el.height = H;
       }
       const ease = still ? 1 : 1 - Math.exp(-dt * 5.6);
-      x = approach(x, still ? 0 : dx, ease);
-      y = approach(y, still ? 0 : dy, ease);
-      hover = approach(hover, !still && a.hovering ? 1 : 0, ease);
+      arrival += dt;
       map = approach(map, detail, ease);
       lake = approach(lake, story, ease);
       shrink = approach(shrink, small, ease);
@@ -341,7 +304,6 @@ export function Cinema({
           (1 - listen) *
           (0.43 +
             depth * 1.12 +
-            hover * 0.14 +
             heat * 0.43 +
             scan * 0.58 +
             pulse * 0.76 +
@@ -349,13 +311,13 @@ export function Cinema({
       }
       const split = w >= 555 && h <= 550;
       const short = h < 700;
-      const centerX = W * ((split ? 0.24 : 0.5) + 0.008 * x * (1 - listen));
+      const centerX = W * (split ? 0.24 : 0.5);
       const talkY =
         (short ? 0.367 : w / h < 0.85 ? 0.358 : 0.37) - shrink * 0.066;
       const pos = split
         ? 0.48
         : talkY + (0.47 - talkY) * map + (0.242 - talkY) * lake;
-      const centerY = H * (pos + 0.007 * y * (1 - listen));
+      const centerY = H * pos;
       const radius =
         Math.min(
           W * (split ? 0.134 : 0.285),
@@ -369,34 +331,36 @@ export function Cinema({
       follow(
         dt,
         !still && !hearing && listen < 0.04 && !detail && !story,
-        w,
-        h,
+        centerX / ratio,
+        centerY / ratio,
         radius / ratio,
       );
-      engine.render({
-        lens,
-        speed,
-        pointer,
-        mousePath,
-        size: [W, H],
-        center: [centerX, H - centerY],
-        radius,
-        trace,
-        orbit,
-        flight,
-        depth,
-        split: Number(split),
-        compact: shrink,
-        field: 1 - 0.76 * map - 0.86 * lake,
-        time: t,
-        speech: heat,
-        level: pulse,
-        turn: Math.sin(twist) * 1.95,
-        listening: listen,
-        thinking: scan,
-        openness: map,
-        drift: x,
-      });
+      try {
+        engine.render({
+          lens,
+          pointer,
+          size: [W, H],
+          center: [centerX, H - centerY],
+          radius,
+          trace,
+          orbit,
+          flight,
+          depth,
+          split: Number(split),
+          compact: shrink,
+          field: 1 - 0.76 * map - 0.86 * lake,
+          time: t,
+          speech: heat,
+          level: pulse,
+          turn: Math.sin(twist) * 1.95,
+          listening: listen,
+          thinking: scan,
+          openness: map,
+        });
+      } catch (error) {
+        unavailable(error);
+        return;
+      }
       if (!el.dataset.frame) {
         el.style.opacity = 1;
         el.dataset.frame = "leo";
@@ -409,17 +373,10 @@ export function Cinema({
     }
     function move(e) {
       if (
-        e.pointerType !== "mouse" ||
         media.matches ||
         !(e.target instanceof Element) ||
-        !encounter?.contains(e.target)
-      ) {
-        leave();
-        return;
-      }
-      dx = (e.clientX / innerWidth) * 2 - 1;
-      dy = (e.clientY / innerHeight) * 2 - 1;
-      if (
+        !encounter?.contains(e.target) ||
+        (e.pointerType === "touch" && !e.buttons) ||
         e.target.closest(
           ".console, .talkConsole, header, dialog, [role=dialog], .dialog",
         )
@@ -427,8 +384,13 @@ export function Cinema({
         leave();
         return;
       }
+      px = e.clientX;
+      py = e.clientY;
       tracking = true;
-      rest = 0;
+      settling = true;
+    }
+    function release(e) {
+      if (e.pointerType !== "mouse") leave();
     }
     const onVisibility = () => (document.hidden ? sleep() : wake());
     const events = ["pointerdown", "click", "input"];
@@ -439,6 +401,9 @@ export function Cinema({
       });
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("pointerdown", move, { passive: true });
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", leave);
     encounter?.addEventListener("pointerleave", leave);
     window.addEventListener("blur", leave);
     media.addEventListener("change", wake);
@@ -455,6 +420,9 @@ export function Cinema({
       el.removeEventListener("webglcontextlost", lost);
       el.removeEventListener("webglcontextrestored", init);
       window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerdown", move);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", leave);
       encounter?.removeEventListener("pointerleave", leave);
       window.removeEventListener("blur", leave);
       media.removeEventListener("change", wake);

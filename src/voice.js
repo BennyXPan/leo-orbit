@@ -3,25 +3,9 @@ import { prompts, START } from "./phrases.js";
 import { startConversation, isPlayback } from "./conversation.js";
 
 // The same speaker is used for bundled phrases and newly generated answers.
-// A device voice is an explicit, persistent choice, never a per-phrase fallback.
+// Fixed replies work without downloading the on-demand synthesis model.
 const audioURL = (key) =>
-  "./mandarin-9/" + key + (key === "start" ? ".wav" : ".m4a");
-const displayVoice = (v) => v.voiceURI || v.name;
-export function deviceVoices() {
-  const score = (v) =>
-    (/yunxi|云希|yunyang|云扬|yunjian|云健|yunze|云泽|yunfeng|云枫/i.test(
-      v.name,
-    )
-      ? 100
-      : 0) +
-    (/natural|premium|enhanced|增强|精选|neural|Siri/i.test(v.name) ? 30 : 0) +
-    (/CN|Hans/i.test(v.lang) ? 10 : 0) -
-    (/Grandpa|Eddy|Reed|Rocko|Flo|Shelley|Grandma/i.test(v.name) ? 22 : 0);
-  return (window.speechSynthesis?.getVoices() || [])
-    .filter((v) => /^(?:cmn|zh)(?:[-_](?:CN|Hans|SG|TW)|$)/i.test(v.lang))
-    .sort((a, b) => score(b) - score(a))
-    .map((v) => ({ id: displayVoice(v), name: v.name, voice: v }));
-}
+  "./mandarin-11/" + key + (key === "start" ? ".wav" : ".m4a");
 function fragments(text) {
   const pieces = [];
   let part = "";
@@ -108,7 +92,6 @@ function engine(callbacks, level, update) {
     return true;
   }
   function prime(words) {
-    if (callbacks.current.speaker !== "leo") return;
     for (const word of words) {
       const key = prompts.get(word);
       if (key) load(key);
@@ -148,6 +131,7 @@ function engine(callbacks, level, update) {
       const src = ctx.createBufferSource(),
         meter = ctx.createAnalyser();
       src.buffer = buffer;
+      src.playbackRate.value = callbacks.current.pace || 1;
       src.connect(meter);
       meter.connect(ctx.destination);
       meter.fftSize = 512;
@@ -195,7 +179,7 @@ function engine(callbacks, level, update) {
     if (!modelReady) set("preparing", true);
     const api = await warm();
     if (t !== task) return;
-    if (!api) throw Error("语音包暂时无法加载，可在设置中选择设备声音。");
+    if (!api) throw Error("请联网完成首次语音下载。");
     t.generating = true;
     const pcm = await api.render(text);
     t.generating = false;
@@ -204,43 +188,13 @@ function engine(callbacks, level, update) {
     buffer.copyToChannel(pcm.samples, 0);
     return buffer;
   }
-  function device(t, voice, line) {
-    return new Promise((resolve, reject) => {
-      const u = new SpeechSynthesisUtterance(line);
-      u.voice = voice;
-      u.lang = voice.lang;
-      u.rate = 1.05;
-      u.onstart = () => {
-        if (t === task) {
-          level.current = 0.45;
-          t.playing = true;
-          phase();
-        }
-      };
-      u.onboundary = () => {
-        if (t === task) level.current = level.current > 0.5 ? 0.3 : 0.7;
-      };
-      u.onend = () => {
-        t.release = null;
-        resolve();
-      };
-      u.onerror = () => reject(Error("所选声音无法朗读，请在设置中更换。"));
-      t.release = () => {
-        u.onstart = u.onend = u.onerror = u.onboundary = null;
-        speechSynthesis.cancel();
-        resolve();
-      };
-      speechSynthesis.speak(u);
-    });
-  }
-  async function speak(words, override) {
+  async function speak(words) {
     const text = words?.trim();
     if (!text || !unlock()) return;
     hush();
     const t = {};
     task = t;
     phase();
-    const choice = override || callbacks.current.speaker;
     const failed = (msg) => {
       if (task === t) {
         hush();
@@ -248,32 +202,39 @@ function engine(callbacks, level, update) {
       }
     };
     t.timer = setTimeout(
-      () => failed("语音响应超时。可在设置中选择设备声音。"),
-      Math.max(45000, 10000 + text.length * 570),
+      () => failed("语音暂时没有响应，请稍后重试。"),
+      Math.max(120000, 12000 + text.length * 1300),
     );
     try {
       const parts = prompts.has(text) ? [text] : fragments(text);
-      const selected =
-        choice === "leo"
-          ? null
-          : deviceVoices().find((v) => v.id === choice)?.voice;
-      if (choice !== "leo" && !selected)
-        throw Error("此设备找不到所选声音，请在设置中重新选择。");
-      if (!selected && !ctx) throw Error("此设备未启用音频播放。");
+      if (!ctx) throw Error("此设备未启用音频播放。");
       // One sentence of look-ahead, with no late playback after cancellation.
       const prepare = (line) => render(t, line).catch((error) => ({ error }));
-      let next = selected ? null : prepare(parts[0] || text);
+      let next = prepare(parts[0] || text);
+      if (!prompts.has(text) && !modelReady) {
+        // Give immediate audible feedback on the first free-form answer.
+        const cue = await load("wait-brief");
+        if (t !== task) return;
+        if (cue && !modelReady) {
+          const hold = await ctx
+            .decodeAudioData(cue.slice(0))
+            .catch(() => null);
+          if (hold && t === task && !modelReady) {
+            lastUtterance = "我来看看。";
+            await playBuffer(t, hold);
+            if (t !== task) return;
+            t.playing = false;
+            set("preparing", true);
+            phase();
+          }
+        }
+      }
       for (let i = 0; i < parts.length; i++) {
         if (t !== task) return;
-        if (selected) {
-          lastUtterance = parts[i];
-          await device(t, selected, parts[i]);
-          continue;
-        }
         const buffer = await next;
         if (t !== task) return;
         if (!buffer || buffer.error)
-          throw Error("语音合成暂不可用，点菜单可以更换声音。");
+          throw Error("语音合成暂不可用，请稍后重试。");
         lastUtterance = parts[i];
         if (i + 1 < parts.length) next = prepare(parts[i + 1]);
         await playBuffer(t, buffer);
@@ -330,7 +291,6 @@ function engine(callbacks, level, update) {
     };
     if (sound) {
       speak(START);
-      if (callbacks.current.speaker === "leo") warm();
     }
     // Modern Chromium can feed a persistent echo-cancelled track into each
     // new recognition connection. Other engines own microphone capture.

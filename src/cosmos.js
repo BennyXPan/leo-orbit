@@ -90,57 +90,13 @@ void main(){
  float reveal=smoothstep(.05,.63,listening-.31*u)*smoothstep(-.02,.12,u)*(1.-smoothstep(.9,.999,u));
  color=vec4(dye*pulse*rays*shade*reveal*(1.+.27*level),1.);
 }`;
-// A single strip over the last quarter second of the real mouse path.
-// Hermite tangents keep sharp changes in direction continuous.
-const wakeVertex = `#version 300 es
-precision highp float;
-uniform vec2 size, mousePath[12];
-uniform float radius, speed;
-out vec2 uv;
-void main(){
- float u=float(gl_VertexID/2)/44.;
- float side=float(gl_VertexID&1)*2.-1.;
- float t=u*11.;
- int i=min(int(t),10);
- t-=float(i);
- vec2 a=mousePath[i],b=mousePath[i+1];
- vec2 m=.5*(b-mousePath[max(0,i-1)]);
- vec2 n=.5*(mousePath[min(11,i+2)]-a);
- vec2 c=3.*(b-a)-2.*m-n;
- vec2 d=m+n+2.*(a-b);
- vec2 p=a+t*(m+t*(c+t*d));
- vec2 v=(m+t*(2.*c+t*3.*d))*size;
- vec2 normal=vec2(-v.y,v.x)/max(.001,length(v));
- float width=radius*(.078+.094*speed)*(.46+.68*sin(u*2.63));
- gl_Position=vec4(p*2.-1.+2.*normal*width*side/size,0.,1.);
- uv=vec2(u,side);
-}`;
-const wakeFragment = `#version 300 es
-precision highp float;
-uniform vec2 size,center;
-uniform float speed,lens;
-in vec2 uv;
-out vec4 color;
-float bell(float x){return exp(-x*x);}
-void main(){
- float t=uv.x;
- float y=uv.y-.21*sin(t*4.9);
- float w=smoothstep(.00,.048,t)*(1.-smoothstep(.14,1.,t));
- float warm=smoothstep(-.17,.17,(gl_FragCoord.x-center.x)/size.x);
- vec3 silk=mix(vec3(.29,.67,1.),vec3(1.,.56,.24),warm);
- float aa=clamp(.92*fwidth(y),.052,.17);
- float line=bell(y/aa)+.56*bell((y-.28*sin(t*4.4))/aa)+.39*bell((y+.46*sin(t*3.2))/aa);
- line+=.23*bell((y-.46*sin(t*5.1))/aa);
- float glow=.39*bell(y*2.8);
- color=vec4(mix(silk,vec3(1.,.98,.91),min(.9,.76*line)),(glow+.57*line)*lens*speed*w);
-}`;
 const space = `#version 300 es
 precision highp float;
 uniform vec2 center,size;
 uniform float radius,time,level,speech,listening,thinking,openness,compact,drift,turn,field;
 uniform float orbit,depth,split;
 uniform vec2 pointer;
-uniform float lens,speed;
+uniform float lens;
 uniform float trace[32];
 uniform sampler2D cloud;
 out vec4 color;
@@ -211,17 +167,21 @@ void main() {
  float phaseAngle=1.42*t+orbit;
  float tilt=mix(.178+.014*sin(t*.69)+.05*openness,1.06,depth);
  float roll=.101+.034*sin(t*.65)+.025*drift+.043*turn+.59*depth;
- // A local inverse lens pulls the gas toward the mouse. Measure the
- // horizon in the original plane so its silhouette never moves.
- vec2 ray=q;
- vec2 mouse=(pointer*size-center)/radius;
- vec2 delta=q-mouse;
- float glass=0.;
+ // Inverse displacement of the same ray bundle for every optical layer.
+ // The horizon dents into the contact. A broad shoulder preserves its
+ // curvature and diverts the nearby gas, even while the pointer is still.
+ float compression=0.;
  if(lens>.001){
-   glass=exp(-5.4*dot(delta,delta))*lens;
-   ray-=glass*(.58*delta+.12*vec2(-delta.y,delta.x));
+   float d=length(pointer);
+   vec2 axis=pointer/max(.001,d);
+   vec2 offset=q-axis;
+   float influence=exp(-4.2*dot(offset,offset));
+   float aim=smoothstep(.03,.84,d);
+   float sink=lens*(1.-aim)*.055*bell(length(q)*.74);
+   compression=lens*aim*influence;
+   q+=sink*q+compression*(.146*axis-.17*offset);
  }
- vec2 p=spin(-roll)*ray;
+ vec2 p=spin(-roll)*q;
  float r=max(.0001,length(q));
  float ang=atan(p.y,p.x);
  vec2 h=p/max(.0001,length(p));
@@ -321,28 +281,8 @@ void main() {
    light+=pearl*smoothstep(.34,1.63,x)*(.22*bell(length(fl)*1.54)+.23*beam*bell(fl.x*.56))*(1.+.58*power)*(1.-depth);
    light+=ice*bell(length(p+vec2(1.72,.13))*1.36)*.11;
    light+=vec3(.36,.5,.69)*bell((rim+.016)*230.)*.27+vec3(1.,.63,.33)*bell((rim-.018)*274.)*.43;
-   if(lens>.001){
-     // Keep the glancing reflection asymmetrical, with a fine spectral
-     // edge and a wider, softer reflection on the material underneath.
-     vec2 axis=normalize(vec2(-.29+.33*clamp(mouse.x,-1.7,1.7),.86));
-     float u=dot(delta,axis);
-     float v=dot(delta,vec2(-axis.y,axis.x));
-     float a=u+1.39*v*v-.158;
-     float b=u+.84*v*v-.109;
-     vec3 frost=vec3(.23,.62,1.);
-     vec3 amber=vec3(1.,.49,.16);
-     vec3 reflected=mix(frost,amber,smoothstep(-1.,1.,mouse.x));
-     float spec=bell(a*92.)+.24*bell(a*24.);
-     float flare=lens*bell((v-.083)*4.7);
-     light*=1.-.76*glass;
-     light+=glass*reflected*(.092+.083*speed);
-     light+=flare*spec*mix(reflected,pearl,.69);
-     light+=flare*(.34*frost*bell((a-.014)*106.)+.28*amber*bell((a+.012)*86.));
-     light+=glass*bell((v+.06)*4.)*(.36*bell(b*86.)+.09*bell(b*16.))*reflected;
-     float facing=sat(dot(q/r,mouse/max(.001,length(mouse))));
-     float edge=lens*smoothstep(.1,.65,length(mouse))*bell((length(mouse)-1.)*.96);
-     light+=edge*pow(facing,8.)*rimTone*(.58*bell((rim-.02)*7.)+1.14*bell((rim-.04)*78.));
-   }
+   // Compressed emission remains on the rim, never on the pointer.
+   light+=compression*rimTone*(.68*bell(rim*8.)+.92*bell((rim-.027)*56.));
    light=mix(light,receiving,smoothstep(.02,.98,listening));
  }
  // A gentle exposure roll-off leaves a quiet area for live captions.
@@ -384,14 +324,11 @@ export function makeHorizon(canvas, poster = false) {
     "split",
     "flight",
     "lens",
-    "speed",
     "pointer",
-    "mousePath[0]",
   ];
   const noTrace = new Float32Array(32);
   const origin = new Float32Array(2);
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
-  const checks = [];
   function shader(vertex, fragment) {
     const p = gl.createProgram();
     for (const [type, src] of [
@@ -420,7 +357,7 @@ export function makeHorizon(canvas, poster = false) {
         names.map((key) => [key, gl.getUniformLocation(p, key)]),
       );
     }
-    checks.push(() => {
+    function ready() {
       if (u) return true;
       if (
         parallel &&
@@ -429,12 +366,8 @@ export function makeHorizon(canvas, poster = false) {
         return false;
       uniforms();
       return true;
-    });
-    return (values) => {
-      if (!values) {
-        gl.deleteProgram(p);
-        return;
-      }
+    }
+    function upload(values) {
       if (!u) uniforms();
       gl.useProgram(p);
       for (const key of names) {
@@ -443,17 +376,15 @@ export function makeHorizon(canvas, poster = false) {
           gl.uniform2fv(u[key], values[key]);
         else if (key === "pointer")
           gl.uniform2fv(u[key], values.pointer || origin);
-        else if (key === "mousePath[0]")
-          gl.uniform2fv(u[key], values.mousePath);
         else if (key === "trace[0]")
           gl.uniform1fv(u[key], values.trace || noTrace);
         else gl.uniform1f(u[key], values[key] || 0);
       }
-    };
+    }
+    return { ready, upload, dispose: () => gl.deleteProgram(p) };
   }
   const backdrop = shader(plane, space);
-  const fibers = shader(threads, silk);
-  const trail = shader(wakeVertex, wakeFragment);
+  let fibers;
 
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -477,22 +408,46 @@ export function makeHorizon(canvas, poster = false) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
+  // Shader linking may finish before the driver compiles the actual draw
+  // pipeline. Prime it on a single pixel behind the cover, and poll without
+  // blocking rather than queueing several full-screen frames during startup.
+  let prime = null,
+    primed = false,
+    limit = 0;
   return {
-    ready: () => checks.every((check) => check()),
+    ready() {
+      if (!backdrop.ready()) return false;
+      if (primed || poster || !gl.fenceSync) return true;
+      if (!prime) {
+        gl.viewport(0, 0, 1, 1);
+        backdrop.upload({ center: origin, size: [1, 1], radius: 1 });
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        prime = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        limit = performance.now() + 400;
+        primed = !prime;
+        return primed;
+      }
+      if (
+        performance.now() < limit &&
+        gl.clientWaitSync(prime, 0, 0) === gl.TIMEOUT_EXPIRED
+      )
+        return false;
+      gl.deleteSync(prime);
+      prime = null;
+      primed = true;
+      return true;
+    },
     render(values) {
       gl.viewport(0, 0, ...values.size);
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      backdrop(values);
+      backdrop.upload(values);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (values.lens > 0.001 && values.speed > 0.03 && values.mousePath) {
-        trail(values);
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 90);
-        gl.disable(gl.BLEND);
-      }
-      if (values.listening > 0.09) {
-        fibers(values);
+      // Submit the optional receiving strands after the first draw. The disk
+      // can already respond while the driver finishes that program.
+      fibers ??= shader(threads, silk);
+      if (values.listening > 0.09 && (poster || fibers.ready())) {
+        fibers.upload(values);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE_MINUS_DST_COLOR, gl.ONE);
         gl.drawArraysInstanced(
@@ -505,10 +460,10 @@ export function makeHorizon(canvas, poster = false) {
       }
     },
     dispose() {
+      if (prime) gl.deleteSync(prime);
       gl.deleteTexture(tex);
-      backdrop();
-      fibers();
-      trail();
+      backdrop.dispose();
+      fibers?.dispose();
     },
   };
 }

@@ -57,7 +57,7 @@ export async function prepare() {
       }
     };
     const root = new URL("./narrator/", document.baseURI).href;
-    startup = dispatch("prepare", { root }, 90000);
+    startup = dispatch("prepare", { root }, 115000);
   }
   return startup;
 }
@@ -70,7 +70,7 @@ export async function render(text) {
   await prepare();
   if (epoch !== generation)
     throw new DOMException("Speech interrupted", "AbortError");
-  return dispatch("render", { text }, 30000);
+  return dispatch("render", { text }, 95000);
 }
 
 export function cancel() {
