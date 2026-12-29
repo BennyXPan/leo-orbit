@@ -624,3 +624,256 @@ dialog.memory {
     transition: none !important;
   }
 }
+
+/* A compact launcher opens the same glass surface for every section. */
+.mast .visitor {
+  padding: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  color: #f6f7fe;
+  background: #1e1e2470;
+}
+.sheet header h2 {
+  flex: 1;
+  margin-left: 10px;
+  font-size: 20px;
+}
+.sheet header h2:first-child {
+  margin-left: 0;
+}
+.sheet header button {
+  width: 44px;
+  height: 44px;
+}
+.sheet header {
+  margin-bottom: 20px;
+}
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.choices button {
+  display: grid;
+  grid-template-columns: 24px 1fr 20px;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+  min-height: 62px;
+  font-size: 16px;
+  border-radius: 17px;
+  padding: 0 14px;
+  letter-spacing: 0.04em;
+}
+.choices button svg:first-child {
+  width: 21px;
+  color: #e5eaf6;
+}
+.choices button svg:last-child {
+  width: 17px;
+  color: #afb7c8;
+}
+.memory li .clear,
+.clear {
+  margin-top: 18px;
+  color: #f2d2c7;
+}
+.sheet .recents button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 13px 12px;
+  line-height: 1.6;
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+.recents strong,
+.recents span {
+  display: block;
+}
+.recents strong {
+  font-weight: 500;
+  font-size: 16px;
+}
+.recents span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: #d0d7e6;
+  margin-top: 5px;
+}
+.memory .listHead {
+  margin-top: 0;
+  border: 0;
+  padding-top: 0;
+}
+.soundSettings {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 26px;
+  margin-bottom: 24px;
+}
+.soundSettings h3 {
+  margin-bottom: 20px;
+  color: #d4dae7;
+  font-size: 14px;
+}
+.pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+.pick select {
+  width: 100%;
+  color: #fff;
+  appearance: none;
+  min-height: 48px;
+  border-radius: 15px;
+  background: #10121d61;
+  font-size: 16px;
+  padding: 0 35px 0 14px;
+  text-overflow: ellipsis;
+  border: 1px solid #ffffff30;
+  font-family: inherit;
+  cursor: pointer;
+}
+.pick option {
+  color: #f3f6ff;
+  background: #222635;
+}
+.pick svg {
+  position: absolute;
+  right: 14px;
+  pointer-events: none;
+}
+.sampleBtn {
+  padding: 0 15px;
+  border: 1px solid #ffffff32;
+  background: #ffffff14;
+  border-radius: 15px;
+  height: 48px;
+}
+.micro {
+  color: #c0c8d6;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 10px 0 22px;
+}
+.notice {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.talkControls .speakNow.hangup {
+  background: linear-gradient(135deg, #ffbda9, #fd8679 77%);
+  border-color: #ffd6ce;
+  color: #3d120f;
+  box-shadow: 0 0 32px #fc80692b;
+}
+.speakNow.hangup:before {
+  border-color: #ffbfa861;
+}
+.encounter .speech .question button {
+  width: 44px;
+  height: 44px;
+}
+.encounter .speech h1 {
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+.sheet button:disabled {
+  opacity: 0.56;
+}
+@media (max-height: 530px) {
+  .encounter .notice {
+    font-size: 12px;
+    top: calc(100% + 5px);
+    min-height: 26px;
+  }
+  .encounter:not(.typing) .console {
+    bottom: max(40px, 8%);
+  }
+  .encounter .speech h1 {
+    max-height: 18svh;
+  }
+}
+
+dialog.memory {
+  --gap: max(16px, env(safe-area-inset-top));
+  top: var(--gap);
+  bottom: auto;
+  margin: 0;
+  max-height: calc(
+    var(--vh) - var(--gap) - max(16px, env(safe-area-inset-bottom))
+  );
+  height: auto;
+}
+.memory.pane-menu {
+  width: 372px;
+}
+.pane-menu header h2 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  gap: 9px;
+  font-weight: 500;
+}
+.memory .sheet {
+  min-height: min(380px, calc(var(--vh) - 32px));
+  padding: 20px;
+}
+.memory .sheet header {
+  margin-bottom: 16px;
+}
+.memory.pane-menu .sheet {
+  min-height: 0;
+}
+.microActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.microActions button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 0 14px;
+  background: #ffffff0f;
+  border: 1px solid #ffffff24;
+  border-radius: 17px;
+  min-height: 60px;
+  font-weight: 400;
+  box-shadow: inset 0 1px #ffffff0a;
+  font-size: 15px;
+}
+.microActions svg {
+  width: 18px;
+  color: #e6ecff;
+}
+.choices button {
+  min-height: 55px;
+}
+.choices button:last-child {
+  border-top: 1px solid #ffffff21;
+  border-radius: 0;
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.sheet .recents strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  .microActions button {
+    font-size: 14px;
+    padding: 0 8px;
+  }
+  .memory .sheet {
+    padding: 14px;
+  }
+}

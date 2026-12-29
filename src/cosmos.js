@@ -5,6 +5,91 @@ void main(){
  vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
  gl_Position=vec4(2.*p-1.,0.,1.);
 }`;
+// Instanced strips in camera space. A bundle has one broad, low-opacity
+// sheath and many fine strands. No particle buffers or CPU geometry uploads.
+const strandSteps = 54,
+  strandsPerBundle = 32,
+  bundles = 31;
+const threads = `#version 300 es
+precision highp float;
+uniform vec2 size,center;
+uniform float radius,time,drift;
+out vec3 dye;
+out vec2 strand;
+flat out vec2 seed;
+float hash(float x){x=fract(x*.1031);x*=x+33.33;return fract(x*(x+x));}
+void main(){
+ float bundle=float(gl_InstanceID/${strandsPerBundle})+1.;
+ float id=float(gl_InstanceID)+10.;
+ float u=float(gl_VertexID/2)/${strandSteps}.;
+ float side=float(gl_VertexID&1)*2.-1.;
+ float b=hash(bundle+33.),c=hash(bundle+71.),d=hash(bundle+15.);
+ float f=hash(id+4.),j=hash(id+93.),k=hash(id+36.);
+ bool haze=gl_InstanceID%${strandsPerBundle}==0;
+ float bearing=bundle*2.39996+.32*d;
+ vec2 axis=vec2(cos(bearing),sin(bearing));
+ vec2 perp=vec2(-axis.y,axis.x);
+ float layer=fract(bundle*.382);
+ float s=u*.965;
+ float z=1.05-s*.934;
+ float flex=sin(u*3.14159), df=3.14159*cos(u*3.14159);
+ float phase=bundle*4.89;
+ float a=4.2*u+.3,m=8.6*u+phase+time*.29;
+ float v=6.8*u+phase+.15*time,w=u*9.+k*6.-.31*time;
+ float bend=(b-.5)*1.86*sin(a)+.27*sin(m)*flex;
+ float db=(b-.5)*7.812*cos(a)+.27*(8.6*cos(m)*flex+sin(m)*df);
+ float fork=sin(v)*(j-.5)+.28*cos(w);
+ float dk=6.8*cos(v)*(j-.5)-2.52*sin(w);
+ float offset=(f-.5)*(.22+u*.83)+fork*(.16+.66*layer)*flex;
+ float dd=(f-.5)*.83+(dk*flex+fork*df)*(.16+.66*layer);
+ float wave=.084*sin(time*1.3+u*6.+phase)*u;
+ float across=(bend+wave+(haze ? 0.:offset))*(.8+1.1*u);
+ float da=(db+(haze ? 0.:dd))*(.8+1.1*u)+1.1*(bend+wave+(haze ? 0.:offset));
+ float reach=1.04+u*(1.3+1.8*c)+.26*cos(phase)*flex;
+ float dr=1.3+1.8*c+.26*cos(phase)*df;
+ float h=4.8*u+6.28*f;
+ vec3 path=vec3(axis*reach+perp*across,z+.072*sin(h)*flex);
+ float dz=-.901+.072*(4.8*cos(h)*flex+sin(h)*df);
+ vec2 parallax=vec2(drift+.48*sin(time*.54),.37*cos(.87*time))*u*u*.53;
+ // Project the tangent before computing screen-space width. A fixed
+ // lateral offset would collapse to dotted lines at sharp turns.
+ vec2 tangent=path.z*(axis*dr+perp*da)-path.xy*dz;
+ vec2 normal=haze?perp:normalize(vec2(-tangent.y,tangent.x));
+ float blur=.34+2.7*pow(abs(u-.41),2.)+3.1*smoothstep(.82,.98,k);
+ float width=haze ? radius*.43 : (.89+blur*.83)*max(1.,size.y/970.);
+ vec2 pos=path.xy+parallax+normal*side*width/radius;
+ // Clip W carries depth, so pulses interpolate in world space.
+ vec2 clip=(2.*center/size-1.)*path.z+2.*radius/size*pos;
+ gl_Position=vec4(clip,0.,path.z);
+ float warm=smoothstep(.36,.86,d*.68+.29*axis.x+.13);
+ vec3 ink=mix(vec3(.115,.45,1.),vec3(1.,.61,.235),warm);
+ ink=mix(ink,vec3(.88,.93,1.),.13+.53*j);
+ float alpha=haze ? .155 : (.041+.262*pow(f,4.))/(.78+blur);
+ dye=ink*alpha*(.58+.64*b);
+ strand=vec2(side,u);
+ seed=vec2(b+.35*j,.62+.5*c);
+}`;
+const silk = `#version 300 es
+precision highp float;
+uniform vec2 size;
+uniform float flight,level,listening,split,compact;
+in vec3 dye;
+in vec2 strand;
+flat in vec2 seed;
+out vec4 color;
+float bell(float x){return exp(-x*x);}
+void main(){
+ vec2 uv=gl_FragCoord.xy/size;
+ float u=strand.y;
+ float shade=mix(.04+.96*smoothstep(.36+.06*compact,.61+.04*compact,uv.y),1.,smoothstep(.19,.52,abs(uv.x-.5)));
+ shade=mix(shade,1.-.94*smoothstep(.32,.56,uv.x),split);
+ shade*=1.-.69*smoothstep(.77,.99,uv.y)*smoothstep(.12,.43,abs(uv.x-.5));
+ float rays=bell(strand.x*1.86);
+ float signal=fract(u*1.48-flight*seed.y+seed.x)-.5;
+ float pulse=.77+(.92+.41*level)*bell(signal*5.1)+2.36*bell(signal*27.);
+ float reveal=smoothstep(.05,.63,listening-.31*u)*smoothstep(-.02,.12,u)*(1.-smoothstep(.9,.999,u));
+ color=vec4(dye*pulse*rays*shade*reveal*(1.+.27*level),1.);
+}`;
 const space = `#version 300 es
 precision highp float;
 uniform vec2 center,size;
@@ -84,81 +169,104 @@ void main() {
  float r=max(.0001,length(p));
  float ang=atan(p.y,p.x);
  vec2 h=p/r;
- // The camera rises over the disc. Sound can move light along the
- // orbit, but never changes the horizon or displaces the image plane.
- float x=p.x,y=p.y;
- float dop=sat(.57+.361*h.x+.1*h.y);
- vec3 tint=mix(ice,copper,smoothstep(-.95,.48,h.x+.22*h.y+.18*sin(t*.46)));
- tint=mix(tint,ice,.35*listening);
- vec2 ray=h;
- // Long diffuse lanes occupy the whole field of view, even on tall screens.
- float shell=r*(1.+.11*h.y*h.y);
- vec2 wind=spin(.71*log(1.+r)-t*.087)*ray;
- vec2 arm=wind*3.1+vec2(1.,shell*1.37);
- float mist=cloudscape(arm);
- float wisps=cloudscape(vec2(arm.x*1.9,arm.y*5.1+mist*3.));
- float density=pow(max(.0,mist+.35*wisps-.27),2.5);
- float veil=bell((y+.41*sin(.9*x+1.)-.1)*.51);
- float edge=smoothstep(.8,4.8,r);
- vec3 light=vec3(.0018,.0026,.006);
- if(depth>.0001) light+=depth*spiral(p,r,phaseAngle,power);
- light+=mix(vec3(.07,.084,.16),tint,.64)*(.029+.49*density)*(.13+.8*veil+.19*edge);
- light+=.073*tint*bell((r-1.27)*.92)*(.48+dop+.54*power);
- // Solve the inverse projected impact parameter for the lensed primary
- // image. Front material can occult part of the dark shadow.
- float co=-h.y*inversesqrt(h.y*h.y+tilt*tilt);
- float A=max(.001,1.-co*co), W=sq(1.-co);
- float R=(-.116*W+sqrt(max(0.,sq(.116*W)+4.*A*(dot(p,p)-.136*W))))/(2.*A);
- float phi=atan(co,h.x*sqrt(A));
- float stretch=fwidth(R);
- float gate=smoothstep(1.31,1.81,R)*(1.-smoothstep(8.,14.,R));
- float angular=clamp(x/max(R,.4),-1.,1.);
- float boost=pow(1.+.435*angular,3.)*(.76+.5*dop);
- float inner=max(.0,R-1.76);
- float energy=gate*(.78*exp(-inner*1.63)+.185*exp(-inner*.54)+.012*exp(-inner*.153));
- float thin=1.-smoothstep(-.43,-.05,co);
- float jet=0.,disk=0.;
- if(R>1.28 && R<14.1){
-   jet=streams(R,phi,t,smoothstep(.017,.122,stretch));
-   float wave=echo((R-1.36)*.12);
-   float rip=.86+.29*sin(R*4.+phaseAngle*1.21+phi*3.)+.22*wave;
-   disk=energy*(.195+jet*1.7)*rip;
-   disk+=.34*bell((R-1.536)*71.)+.16*bell((R-1.69)*143.);
-   disk*=.97+.33*power+.35*wave;
+ // The receive view looks through the same horizon, into the volume.
+ // No spinning texture or concentric pressure wave in the listening state.
+ vec3 receiving=vec3(0.);
+ if(listening>.001){
+   vec2 ear=q/r;
+   vec2 wind=spin(.13*sin(1.39*r+3.*ear.x))*ear;
+   float strand=n(wind*8.+.14*r);
+   float air=cloudscape(3.4*wind+.35*r);
+   float haze=.3+.55*air+.31*strand;
+   vec3 iceLight=mix(vec3(.18,.42,1.),vec3(1.,.63,.27),smoothstep(-.65,1.,ear.x+.4*ear.y));
+   float rim=r-1.;
+   receiving=vec3(.002,.004,.012)+iceLight*(.24*exp(-abs(rim)*.29)+.32*exp(-abs(rim)*1.48))*haze;
+   receiving*=smoothstep(.84,1.25,r);
+   vec2 lens=spin(.78*exp(-abs(rim)*1.71))*ear;
+   float veil=cloudscape(lens*6.+r);
+   receiving+=mix(iceLight,pearl,.27)*exp(-abs(rim)*3.6)*smoothstep(-.08,.05,rim)*pow(veil,2.)*1.4;
+
+   receiving+=mix(iceLight,pearl,.43)*(.62*exp(-abs(rim)*8.)+2.2*bell(rim*39.))*(.68+.32*air);
  }
- // Photon ring and the compressed second image curve below the primary.
- float z=(r-1.013)/(.124+.164*pow(abs(h.x),3.));
- float mirror=0.;
- if(z>0. && z<5.){
-   mirror=streams(z*.78+1.44,-ang,t*.96,smoothstep(.24,1.,z)*.53)*
-    smoothstep(0.,.23,z)*exp(-z*1.371)*(1.-smoothstep(-.23,.63,h.y))*(.64+.78*dop);
+ vec3 light=receiving;
+ if(listening<.98){
+   // The camera rises over the disc. Sound can move light along the
+   // orbit, but never changes the horizon or displaces the image plane.
+   float x=p.x,y=p.y;
+   float dop=sat(.57+.361*h.x+.1*h.y);
+   vec3 tint=mix(ice,copper,smoothstep(-.95,.48,h.x+.22*h.y+.18*sin(t*.46)));
+   tint=mix(tint,ice,.35*listening);
+   vec2 ray=h;
+   // Long diffuse lanes occupy the whole field of view, even on tall screens.
+   float shell=r*(1.+.11*h.y*h.y);
+   vec2 wind=spin(.71*log(1.+r)-t*.087)*ray;
+   vec2 arm=wind*3.1+vec2(1.,shell*1.37);
+   float mist=cloudscape(arm);
+   float wisps=cloudscape(vec2(arm.x*1.9,arm.y*5.1+mist*3.));
+   float density=pow(max(.0,mist+.35*wisps-.27),2.5);
+   float veil=bell((y+.41*sin(.9*x+1.)-.1)*.51);
+   float edge=smoothstep(.8,4.8,r);
+   light=vec3(.0018,.0026,.006);
+   if(depth>.0001) light+=depth*spiral(p,r,phaseAngle,power);
+   light+=mix(vec3(.07,.084,.16),tint,.64)*(.029+.49*density)*(.13+.8*veil+.19*edge);
+   light+=.073*tint*bell((r-1.27)*.92)*(.48+dop+.54*power);
+   // Solve the inverse projected impact parameter for the lensed primary
+   // image. Front material can occult part of the dark shadow.
+   float co=-h.y*inversesqrt(h.y*h.y+tilt*tilt);
+   float A=max(.001,1.-co*co), W=sq(1.-co);
+   float R=(-.116*W+sqrt(max(0.,sq(.116*W)+4.*A*(dot(p,p)-.136*W))))/(2.*A);
+   float phi=atan(co,h.x*sqrt(A));
+   float stretch=fwidth(R);
+   float gate=smoothstep(1.31,1.81,R)*(1.-smoothstep(8.,14.,R));
+   float angular=clamp(x/max(R,.4),-1.,1.);
+   float boost=pow(1.+.435*angular,3.)*(.76+.5*dop);
+   float inner=max(.0,R-1.76);
+   float energy=gate*(.78*exp(-inner*1.63)+.185*exp(-inner*.54)+.012*exp(-inner*.153));
+   float thin=1.-smoothstep(-.43,-.05,co);
+   float jet=0.,disk=0.;
+   if(R>1.28 && R<14.1){
+     jet=streams(R,phi,t,smoothstep(.017,.122,stretch));
+     float wave=echo((R-1.36)*.12);
+     float rip=.86+.29*sin(R*4.+phaseAngle*1.21+phi*3.)+.22*wave;
+     disk=energy*(.195+jet*1.7)*rip;
+     disk+=.34*bell((R-1.536)*71.)+.16*bell((R-1.69)*143.);
+     disk*=.97+.33*power+.35*wave;
+   }
+   // Photon ring and the compressed second image curve below the primary.
+   float z=(r-1.013)/(.124+.164*pow(abs(h.x),3.));
+   float mirror=0.;
+   if(z>0. && z<5.){
+     mirror=streams(z*.78+1.44,-ang,t*.96,smoothstep(.24,1.,z)*.53)*
+      smoothstep(0.,.23,z)*exp(-z*1.371)*(1.-smoothstep(-.23,.63,h.y))*(.64+.78*dop);
+   }
+   float rim=r-1.;
+   float hot=1.68*bell(rim/.009)+3.2*bell(rim/.004)+.57*exp(-abs(rim)*35.)+.103*exp(-abs(rim)*9.);
+   float sweep=pow(.5+.5*cos(ang*2.-phaseAngle*2.),7.);
+   float head=.65+.26*cos(ang*2.+.8)+.2*n(h*6.+t*.72)+(.21*depth+.5*thinking)*sweep;
+   vec3 rimTone=mix(vec3(.53,.72,1.),pearl,smoothstep(-.97,.2,h.x+.37));
+   light+=mirror*mix(rimTone,tint,.31)*1.45;
+   light*=smoothstep(.955,1.018,r);
+   light+=rimTone*hot*head*(.71+.49*dop+power);
+   light+=rimTone*sweep*(.09+.37*depth+.19*level)*(.78*bell((rim-.048)*72.)+.32*bell((rim-.09)*11.));
+   // Rotate the highlights along each orbit with the voice envelope.
+   float wave=echo((r-1.)*.32);
+   float sound=pow(max(.0,wave-.045),1.25);
+   float phase=3.*ang+.42*sin(ang*5.+t*2.)-phaseAngle*1.64;
+   float scattering=(.22+.78*sq(cos(phase)))*exp(-max(0.,r-1.)*.64)*smoothstep(.99,1.1,r);
+   light+=mix(tint,pearl,.39)*(.32*sound+.034*speech)*scattering;
+   light+=mix(ice,pearl,dop)*(.46*level+.19*listening)*bell((rim-.08)*8.)*(.6+.37*sin(phase));
+   light+=vec3(1.,.72,.53)*.12*bell((rim-.043)*5.)*smoothstep(-.08,.0,rim);
+   vec3 heat=mix(tint,pearl,.061+.836*exp(-inner*1.15));
+   light+=disk*heat*boost*(1.03+thin*.42)*(1.-.89*depth);
+   light+=tint*.124*(1.-.53*depth)*gate*bell((R-1.68)*.75)*(1.+.45*power)*boost;
+   // Diffusion extending from the moving approaching limb. No point sprites.
+   vec2 fl=p-vec2(1.62,-tilt*.89);
+   float beam=bell(fl.y*113.)+.32*bell(fl.y*21.)+.12*bell(fl.y*4.);
+   light+=pearl*smoothstep(.34,1.63,x)*(.22*bell(length(fl)*1.54)+.23*beam*bell(fl.x*.56))*(1.+.58*power)*(1.-depth);
+   light+=ice*bell(length(p+vec2(1.72,.13))*1.36)*.11;
+   light+=vec3(.36,.5,.69)*bell((rim+.016)*230.)*.27+vec3(1.,.63,.33)*bell((rim-.018)*274.)*.43;
+   light=mix(light,receiving,smoothstep(.02,.98,listening));
  }
- float rim=r-1.;
- float hot=1.68*bell(rim/.009)+3.2*bell(rim/.004)+.57*exp(-abs(rim)*35.)+.103*exp(-abs(rim)*9.);
- float sweep=pow(.5+.5*cos(ang*2.-phaseAngle*2.),7.);
- float head=.65+.26*cos(ang*2.+.8)+.2*n(h*6.+t*.72)+(.21*depth+.5*thinking)*sweep;
- vec3 rimTone=mix(vec3(.53,.72,1.),pearl,smoothstep(-.97,.2,h.x+.37));
- light+=mirror*mix(rimTone,tint,.31)*1.45;
- light*=smoothstep(.955,1.018,r);
- light+=rimTone*hot*head*(.71+.49*dop+power);
- light+=rimTone*sweep*(.09+.37*depth+.19*level)*(.78*bell((rim-.048)*72.)+.32*bell((rim-.09)*11.));
- // Rotate the highlights along each orbit with the voice envelope.
- float wave=echo((r-1.)*.32);
- float sound=pow(max(.0,wave-.045),1.25);
- float phase=3.*ang+.42*sin(ang*5.+t*2.)-phaseAngle*1.64;
- float scattering=(.22+.78*sq(cos(phase)))*exp(-max(0.,r-1.)*.64)*smoothstep(.99,1.1,r);
- light+=mix(tint,pearl,.39)*(.32*sound+.034*speech)*scattering;
- light+=mix(ice,pearl,dop)*(.46*level+.19*listening)*bell((rim-.08)*8.)*(.6+.37*sin(phase));
- light+=vec3(1.,.72,.53)*.12*bell((rim-.043)*5.)*smoothstep(-.08,.0,rim);
- vec3 heat=mix(tint,pearl,.061+.836*exp(-inner*1.15));
- light+=disk*heat*boost*(1.03+thin*.42)*(1.-.89*depth);
- light+=tint*.124*(1.-.53*depth)*gate*bell((R-1.68)*.75)*(1.+.45*power)*boost;
- // Diffusion extending from the moving approaching limb. No point sprites.
- vec2 fl=p-vec2(1.62,-tilt*.89);
- float beam=bell(fl.y*113.)+.32*bell(fl.y*21.)+.12*bell(fl.y*4.);
- light+=pearl*smoothstep(.34,1.63,x)*(.22*bell(length(fl)*1.54)+.23*beam*bell(fl.x*.56))*(1.+.58*power)*(1.-depth);
- light+=ice*bell(length(p+vec2(1.72,.13))*1.36)*.11;
- light+=vec3(.36,.5,.69)*bell((rim+.016)*230.)*.27+vec3(1.,.63,.33)*bell((rim-.018)*274.)*.43;
  // A gentle exposure roll-off leaves a quiet area for live captions.
  float edgeText=1.-smoothstep(.19,.54,abs(screen.x-.5));
  edgeText=mix(edgeText,.68+.32*edgeText,1.-smoothstep(.68,1.23,size.x/size.y));
@@ -196,10 +304,11 @@ export function makeHorizon(canvas, poster = false) {
     "orbit",
     "depth",
     "split",
+    "flight",
   ];
   const noTrace = new Float32Array(32);
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
-  let ready;
+  const checks = [];
   function shader(vertex, fragment) {
     const p = gl.createProgram();
     for (const [type, src] of [
@@ -228,7 +337,7 @@ export function makeHorizon(canvas, poster = false) {
         names.map((key) => [key, gl.getUniformLocation(p, key)]),
       );
     }
-    ready = () => {
+    checks.push(() => {
       if (u) return true;
       if (
         parallel &&
@@ -237,7 +346,7 @@ export function makeHorizon(canvas, poster = false) {
         return false;
       uniforms();
       return true;
-    };
+    });
     return (values) => {
       if (!values) {
         gl.deleteProgram(p);
@@ -256,6 +365,7 @@ export function makeHorizon(canvas, poster = false) {
     };
   }
   const backdrop = shader(plane, space);
+  const fibers = shader(threads, silk);
 
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -280,16 +390,29 @@ export function makeHorizon(canvas, poster = false) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
   return {
-    ready,
+    ready: () => checks.every((check) => check()),
     render(values) {
       gl.viewport(0, 0, ...values.size);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       backdrop(values);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (values.listening > 0.09) {
+        fibers(values);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE_MINUS_DST_COLOR, gl.ONE);
+        gl.drawArraysInstanced(
+          gl.TRIANGLE_STRIP,
+          0,
+          2 * (strandSteps + 1),
+          strandsPerBundle * bundles,
+        );
+        gl.disable(gl.BLEND);
+      }
     },
     dispose() {
       gl.deleteTexture(tex);
       backdrop();
+      fibers();
     },
   };
 }

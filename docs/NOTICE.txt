@@ -52,8 +52,8 @@ SPDX-License-Identifier: Unicode-3.0
 
 Wikipedia excerpts (when requested): respective article contributors, adapted to brief plain-text introductions. See the article link shown with each excerpt. CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 
-Twenty-five fixed voice clips were generated with Kokoro 82M v1.1-zh by hexgrad (Apache-2.0), via Sherpa-ONNX. No model weights are redistributed.
-https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
+The 25 fixed voice clips use the same Chaowen int8 model as in-browser synthesis. See narrator/NOTICE.txt and the adjacent license files.
+
 
 react
 MIT License

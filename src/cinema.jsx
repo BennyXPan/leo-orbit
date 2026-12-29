@@ -42,6 +42,8 @@ export function Cinema({
       prev = 0,
       t = 1.01,
       orbit = 0,
+      flight = 0,
+      receive = 0,
       x = 0,
       y = 0,
       dx = 0,
@@ -86,11 +88,7 @@ export function Cinema({
       if (!engine && !key) {
         fallback?.cancel();
         fallback = el.parentElement.animate?.(
-          [
-            { transform: "rotate(0)" },
-            { transform: "rotate(5deg)", offset: 0.38 },
-            { transform: "rotate(0)" },
-          ],
+          [{ opacity: 1 }, { opacity: 0.83, offset: 0.38 }, { opacity: 1 }],
           { duration: 780, easing: "ease-in-out" },
         );
       }
@@ -107,6 +105,23 @@ export function Cinema({
     function wake() {
       dirty = true;
       if (media.matches) fallback?.cancel();
+      if (!engine) {
+        // Keep the CSS poster steady when a GPU is unavailable.
+        const fixed = ["listening", "recognizing"].includes(
+          live.current?.phase,
+        );
+        for (const motion of el.parentElement.getAnimations?.({
+          subtree: true,
+        }) || []) {
+          if (
+            motion.animationName === "floatSilk" ||
+            motion.animationName === "drift"
+          ) {
+            if (fixed) motion.pause();
+            else if (motion.playState === "paused") motion.play();
+          }
+        }
+      }
       if (!frame && engine && !document.hidden)
         frame = requestAnimationFrame(paint);
     }
@@ -149,16 +164,21 @@ export function Cinema({
         detail = Number(a.scene === "map"),
         story = Number(a.scene === "time"),
         speaking = a.phase === "speaking",
-        hearing = a.phase === "listening",
-        thinking = a.phase === "thinking" || a.phase === "recognizing",
+        hearing =
+          !detail &&
+          !story &&
+          (a.phase === "listening" || a.phase === "recognizing"),
+        thinking = a.phase === "thinking",
         active = a.engaged || speaking || hearing || thinking,
         small = Number(a.compact || a.typing);
       // Leave room for the camera to turn further when a draft is sent.
       let focus = active ? 1 : 0;
       if (a.typing && !speaking && !thinking) focus = 0.65;
+      if (hearing) focus = depth;
       if (detail) focus = 0.63;
       if (story) focus = 0;
       const moving =
+        Math.abs(Number(hearing) - listen) > 0.004 ||
         Math.abs(detail - map) > 0.004 ||
         Math.abs(story - lake) > 0.004 ||
         Math.abs(shrink - small) > 0.004 ||
@@ -206,7 +226,14 @@ export function Cinema({
       shrink = approach(shrink, small, ease);
       twist = approach(twist, a.angle * 0.65, ease);
       heat = approach(heat, Number(speaking), ease);
-      listen = approach(listen, Number(hearing), ease);
+      // Decelerate into the receive view once, then lock the horizon.
+      // The microphone affects travel along strands, never camera position.
+      receive = approach(
+        receive,
+        Number(hearing),
+        still ? 1 : 1 - Math.exp(-dt * 16),
+      );
+      listen = approach(listen, receive, still ? 1 : 1 - Math.exp(-dt * 9));
       scan = approach(scan, Number(thinking), ease);
 
       // Two cascaded filters interpolate camera pitch continuously, even if
@@ -235,38 +262,44 @@ export function Cinema({
         // Separate slow camera drift from fast, continuously integrated
         // orbital motion. Never multiply elapsed wall time by a changing speed.
         t += dt * 0.56;
+        flight += dt * listen * (0.59 + 0.87 * pulse);
         orbit +=
           dt *
+          (1 - listen) *
           (0.43 +
             depth * 1.12 +
             hover * 0.14 +
             heat * 0.43 +
-            listen * 0.28 +
             scan * 0.58 +
             pulse * 0.76 +
             thrust * 1.34);
       }
       const split = w >= 555 && h <= 550;
       const short = h < 700;
-      const centerX = W * ((split ? 0.24 : 0.5) + 0.008 * x);
+      const centerX = W * ((split ? 0.24 : 0.5) + 0.008 * x * (1 - listen));
       const talkY =
         (short ? 0.367 : w / h < 0.85 ? 0.358 : 0.37) - shrink * 0.066;
       const pos = split
         ? 0.48
         : talkY + (0.47 - talkY) * map + (0.242 - talkY) * lake;
-      const centerY = H * (pos + 0.007 * y);
+      const centerY = H * (pos + 0.007 * y * (1 - listen));
       const radius =
         Math.min(
           W * (split ? 0.134 : 0.285),
           H * (split ? 0.249 : short ? 0.205 : 0.211),
         ) *
-        (1 - shrink * 0.166 * (1 - map - lake) - map * 0.55 - lake * 0.624);
+        approach(
+          1 - shrink * 0.166 * (1 - map - lake) - map * 0.55 - lake * 0.624,
+          0.38,
+          listen,
+        );
       engine.render({
         size: [W, H],
         center: [centerX, H - centerY],
         radius,
         trace,
         orbit,
+        flight,
         depth,
         split: Number(split),
         compact: shrink,

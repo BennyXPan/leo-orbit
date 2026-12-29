@@ -1,0 +1,23 @@
+Leo Orbit offline Mandarin voice assets
+
+Chaowen, zh_CN medium, 22050 Hz
+Source: https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/zh/zh_CN/chaowen/medium
+The Piper voice repository declares MIT. See PIPER-LICENSE.txt and the original model card in CHAOWEN.txt.
+Original ONNX SHA-256: 83a5268616ad0aa2d3e2b67158824b5e23b24e0973473ce28859c059457b824e
+This distribution uses the Hi-Fi TTS 92 based model, dynamically quantized to unsigned 8-bit weights with ONNX Runtime 1.23.2 and gzip compressed. No Piper engine code is distributed.
+Source voice recordings: Nabu Casa and voice contributors, https://github.com/OHF-Voice/voice-datasets/tree/master/zh_CN/chaowen (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).
+
+Pronunciation dictionary
+Based on the Chinese lexicon (lexicon-zh-g2pw.txt) from k2-fsa/sherpa-onnx, Apache-2.0. See LEXICON-LICENSE.txt.
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+https://github.com/k2-fsa/sherpa-onnx/blob/master/scripts/piper/generate.sh.in
+The original pronunciation records were converted to compact IDs following the new voice's phoneme map. Redundant multi-character readings were filtered and gzip compression was applied. Numeric expansion, punctuation and spoken aliases are local rules. The inference model is from the Piper source above, not the older checkpoint bundled with the dictionary.
+
+ONNX Runtime Web 1.23.2
+https://www.npmjs.com/package/onnxruntime-web/v/1.23.2
+The stock WASM bundle and SIMD binary are served locally. The binary is gzip compressed.
+See ONNXRUNTIME-LICENSE.txt and ONNXRUNTIME-NOTICES.txt.
+
+fflate 0.8.2
+https://www.npmjs.com/package/fflate/v/0.8.2
+The browser ES module provides gzip decoding on browsers without DecompressionStream. See FFLATE-LICENSE.txt.

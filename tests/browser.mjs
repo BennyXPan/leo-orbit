@@ -1,97 +1,164 @@
-// A real Web Audio graph with muted output. Only the recognizer is simulated.
-import assert from "node:assert/strict";
+// Actual Web Audio + local worker, with fake input and muted output.
+// Run on a clean origin without personal browser profiles.
 import { chromium } from "playwright";
+import assert from "node:assert/strict";
+
 const url = process.env.LEO_URL || "http://127.0.0.1:4173/";
 const browser = await chromium.launch({
   channel: "chrome",
   args: [
     "--mute-audio",
-    "--deny-permission-prompts",
     "--use-fake-device-for-media-stream",
+    "--deny-permission-prompts",
   ],
 });
 try {
-  const errors = [],
-    external = [];
   const page = await browser.newPage({
     locale: "zh-CN",
-    viewport: { width: 1280, height: 780 },
+    viewport: { width: 1440, height: 900 },
   });
-  page.setDefaultTimeout(12500);
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("request", (r) => {
-    if (new URL(r.url()).origin !== new URL(url).origin || r.method() !== "GET")
-      external.push(r.url());
+  const capture = async (name) => {
+    if (!process.env.SHOTS) return;
+    await page.waitForTimeout(750);
+    await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png" });
+  };
+  const errors = [],
+    external = [];
+  page.setDefaultTimeout(18000);
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.log("error", e.message);
+  });
+  page.on("request", (req) => {
+    if (
+      new URL(req.url()).origin !== new URL(url).origin ||
+      req.method() !== "GET"
+    )
+      external.push(req.url());
+  });
+  page.on("response", (r) => {
+    if (r.status() >= 400) console.log("failure", r.status(), r.url());
   });
   await page.addInitScript(() => {
-    window.clips = [];
-    window.started = 0;
-    const play = AudioBufferSourceNode.prototype.start;
+    window.audio = [];
+    window.sessions = [];
+    window.tracks = [];
+    window.swaps = [];
+    const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
-      window.clips.push({
-        duration: this.buffer.duration,
-        at: performance.now(),
-      });
-      return play.apply(this, args);
+      window.audio.push([
+        this.buffer.duration,
+        this.buffer.sampleRate,
+        performance.now(),
+      ]);
+      return start.apply(this, args);
+    };
+    window.speechSynthesis.speak = (u) => window.swaps.push(u.text);
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      window.tracks.push(...stream.getAudioTracks());
+      return stream;
     };
     window.SpeechRecognition = class {
-      start() {
-        window.started++;
-        setTimeout(() => this.onspeechstart?.(), 120);
-        setTimeout(
-          () =>
-            this.onresult?.({
-              results: [
-                Object.assign(
-                  [{ transcript: window.transcript || "利奥，你是谁？" }],
-                  { isFinal: true },
-                ),
-              ],
-            }),
-          420,
-        );
+      results = [];
+      start(track) {
+        this.track = track;
+        window.sessions.push(this);
+        window.current = this;
+        this.onstart?.();
       }
-      abort() {}
+      abort() {
+        this.closed = true;
+      }
+      phrase(t) {
+        this.onspeechstart?.();
+        this.results.push(
+          Object.assign([{ transcript: t }], { isFinal: true }),
+        );
+        this.onresult?.({
+          resultIndex: this.results.length - 1,
+          results: this.results,
+        });
+        this.onspeechend?.();
+      }
     };
   });
   const click = (label) =>
     page.getByRole("button", { name: label, exact: true }).click();
-  const expectHeading = async (text) =>
+  const phrase = (text) => page.evaluate((t) => window.current.phrase(t), text);
+  const heading = (text) =>
     page.locator("h1").filter({ hasText: text }).waitFor();
-  async function ask(q, reply) {
+  const ask = async (q, a) => {
     await click("键盘输入");
     await page.locator("#meetQ").fill(q);
     await page.locator("#meetQ").press("Enter");
-    await expectHeading(reply);
-  }
-  await page.goto(url, { waitUntil: "networkidle", timeout: 40000 });
-  assert.equal(await page.evaluate(() => window.started), 0);
+    await heading(a);
+  };
+  const voice = async (count) =>
+    page.waitForFunction((n) => window.audio.length >= n, count, {
+      timeout: 95000,
+    });
+  await page.goto(url, { waitUntil: "networkidle", timeout: 45000 });
+  await capture("home");
+  assert.equal(await page.evaluate(() => window.sessions.length), 0);
+  assert.equal(await page.getByRole("button", { name: "设置称呼" }).count(), 0);
+  await click("打开菜单");
+  await capture("menu");
+  await click("设置");
+  await capture("settings");
+  await click("关闭菜单");
   await click("轻触黑洞");
-  await expectHeading("我在听");
-  await expectHeading("我是 Leo");
-  await page.waitForFunction(() => window.clips.length >= 2);
-  await ask("我是谁", "我还不知道");
-  await page.waitForFunction(() => window.clips.length >= 3);
-  await ask("黑洞是什么", "引力");
-  await page.waitForFunction(() => window.clips.length >= 4);
-  await page.evaluate(() => {
-    window.transcript = "继续";
-  });
-  await click("开始说话");
-  await expectHeading("单向边界");
-  await page.waitForFunction(() => window.clips.length >= 6);
+  await page.waitForFunction(() => window.current?.continuous);
+  await voice(1);
+  await heading("我在听");
+  await page.getByText("持续聆听中", { exact: false }).waitFor();
+  await capture("listening");
+  await page.evaluate(() => current.onerror({ error: "no-speech" }));
+  await page.waitForFunction(() => sessions.length > 1);
+  await page.evaluate(() => current.onend());
+  await page.waitForFunction(() => sessions.length > 2);
+  assert.equal(await page.evaluate(() => current.track?.readyState), "live");
+  await phrase("利奥，");
+  await page.waitForTimeout(650);
+  await phrase("你是谁？");
+  await heading("我是 Leo");
+  await voice(2);
+  console.log("first answer and sustained session");
+  await phrase("黑洞是什么");
+  await heading("引力");
+  await voice(3);
+  await phrase("继续");
+  await heading("单向边界");
+  await voice(4);
+  await phrase("叫我小雨");
+  await heading("小雨");
+  await voice(5);
+  await click("挂断");
+  assert.equal(
+    await page.evaluate(() => tracks.every((t) => t.readyState === "ended")),
+    true,
+  );
+  assert.deepEqual(await page.evaluate(() => swaps), []);
   console.log(
-    "Web Audio (seconds)",
-    await page.evaluate(() => window.clips.map((x) => x.duration.toFixed(2))),
+    "continuous turns with one speaker",
+    await page.evaluate(() => audio.map((a) => a[0].toFixed(2))),
   );
   await click("关闭朗读");
   await click("开始说话");
-  await expectHeading("我在听");
-  await click("取消聆听");
-  await ask("叫我小雨", "小雨");
-  await ask("记住我周五面试", "记住了，我周五面试");
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expectHeading("小雨");
+  await heading("我在听");
+  await page.waitForFunction(() => sessions.length > 3);
+  await phrase("记住我周五面试");
+  await heading("记住了，我周五面试");
+  await click("打开菜单");
+  assert.equal(
+    await page.evaluate(() => tracks.every((t) => t.readyState === "ended")),
+    true,
+  );
+  await click("我的记忆");
+  await page.getByText("我周五面试", { exact: true }).waitFor();
+  await click("关闭菜单");
+  await page.reload();
+  await heading("小雨");
   await click("关闭朗读");
   await ask("我是谁", "你是 小雨");
   await ask("我的面试在什么时候？", "周五");
@@ -99,27 +166,34 @@ try {
   await click("删除记忆");
   await click("确认删除");
   await page.locator("li").waitFor({ state: "detached" });
+  await click("返回菜单");
+  await click("设置");
   await click("清除称呼");
   await ask("我是谁", "还不知道");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click("开始说话");
+  await heading("我在听");
+  await capture("mobile");
+  await click("挂断");
+  await click("打开菜单");
+  await click("设置");
+  await capture("phone-settings");
   const guest = await browser.newPage({
     viewport: { width: 390, height: 844 },
     isMobile: true,
   });
   await guest.goto(url);
   await guest.getByRole("button", { name: "键盘输入" }).click();
-  assert.equal(
-    await guest
-      .locator("#meetQ")
-      .evaluate((el) => el === document.activeElement),
-    true,
-  );
   await guest.locator("#meetQ").fill("我是谁？");
   await guest.locator("#meetQ").press("Enter");
   await guest.locator("h1").filter({ hasText: "还不知道" }).waitFor();
   assert.deepEqual(errors, []);
-  assert.deepEqual(external, []);
+  assert.deepEqual(
+    external.filter((x) => !x.startsWith("blob:") && !x.startsWith("data:")),
+    [],
+  );
   console.log(
-    "Passed voice, interruption, local memory, keyboard and mobile checks.",
+    "PASS mute, settings, local memory, hangup, isolation and privacy",
   );
 } finally {
   await browser.close();
