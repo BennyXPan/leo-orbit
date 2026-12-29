@@ -2,7 +2,57 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 const START = "我在，你说。";
 const WAIT = "让我想想。";
+const shortWav = new Set(["start", "hello", "ready", "lookup", "wait"]);
 const prompts = new Map([
+  ["我还不知道你的名字。可以说「叫我小林」，也可以自己设置称呼。", "guest"],
+  ["黑洞是一片引力极强的时空区域。一旦越过它的边界，连光也逃不出来。", "hole"],
+  [
+    "事件视界就是黑洞的单向边界。外面的东西可以落进去，里面的光却没法再传出来。",
+    "edge",
+  ],
+  [
+    "因为空气分子更容易把蓝光散射到四面八方。你看向天空时，这些蓝光就从各个方向进入眼睛。",
+    "sky",
+  ],
+  [
+    "人工智能就是让计算机学会识别、推理和生成内容等能力。比如把你说的话转成文字，再根据问题组织回答。",
+    "ai",
+  ],
+  [
+    "智能体能围绕一个目标，选择工具、执行动作，再根据结果决定下一步。比如先查日历，再找出大家都有空的时段。",
+    "agent",
+  ],
+  [
+    "大语言模型通过大量文本学会语言规律。回答时，它根据上下文一步步预测接下来要写的内容。",
+    "llm",
+  ],
+  [
+    "植物用阳光提供的能量，把水和二氧化碳变成糖，同时释放氧气。这个过程就叫光合作用。",
+    "plant",
+  ],
+  [
+    "检索增强生成，就是先查资料再回答。比如先找到项目文档里的原话，再用它来回答进度问题。",
+    "rag",
+  ],
+  [
+    "先用一分钟说说，你为谁解决了什么问题？再给出一个能证明效果的指标。",
+    "interview",
+  ],
+  [
+    "如果这个指标提高了，你怎么判断是产品改动带来的？想想对照组、样本和观察周期。",
+    "followup",
+  ],
+  [
+    "A B 测试把用户随机分组，让不同组体验不同版本，再比较事先选好的指标，判断改动是否有效。",
+    "experiment",
+  ],
+  [
+    "先选一个反复发生的小任务。用已有办法做对照，再做一条能完成任务的最短流程。比较成功率、用时和出错后的代价。",
+    "product",
+  ],
+  ["本地还没有这个词条。要查一下维基百科吗？", "search"],
+  ["还没记下你的近况。试试说，记住我在准备产品面试。", "blank"],
+  ["这题我暂时答不上来。可以问我一个概念，或试试面试练习。", "unknown"],
   [START, "start"],
   [WAIT, "wait"],
   ["我在。", "ready"],
@@ -95,7 +145,8 @@ function session(handlers, level, setPhase) {
 
   function load(name) {
     if (!clips.has(name)) {
-      const promise = fetch("./voice/" + name + ".wav", {
+      const ext = shortWav.has(name) ? ".wav" : ".m4a";
+      const promise = fetch("./voice/" + name + ext, {
         signal: downloads.signal,
         mode: "same-origin",
       })
@@ -146,7 +197,13 @@ function session(handlers, level, setPhase) {
     const stale = () => current !== turn || turn.recording;
     if (name && audio) {
       try {
-        const bytes = await load(name);
+        // Prefer the fixed male voice, but never queue speech behind a stalled download.
+        let timer;
+        const expire = new Promise((resolve) => {
+          timer = setTimeout(() => resolve(null), 550);
+        });
+        const bytes = await Promise.race([load(name), expire]);
+        clearTimeout(timer);
         if (stale()) return;
         if (resuming)
           await Promise.race([
@@ -298,8 +355,7 @@ function session(handlers, level, setPhase) {
       if (downloads && !downloads.signal.aborted) return;
       downloads = new AbortController();
       // Load fixed bytes only. Microphone and audio output require a gesture.
-      for (const name of ["start", "wait", "hello", "ready", "about"])
-        load(name);
+      for (const name of ["start", "about", "guest", "hole"]) load(name);
     }
     const visibility = () => (document.hidden ? release() : preload());
     visibility();
@@ -316,6 +372,13 @@ function session(handlers, level, setPhase) {
 
   return {
     mount,
+    prime: (words) => {
+      if (!downloads || downloads.signal.aborted) return;
+      for (const word of words) {
+        const key = prompts.get(word);
+        if (key) load(key);
+      }
+    },
     unlock,
     stop,
     speak: (text) => run(text?.trim()),
@@ -334,5 +397,5 @@ export function useVoice({ onText, onError }) {
   const voice = useMemo(() => session(handlers, level, setPhase), []);
   useEffect(voice.mount, [voice]);
   const { unlock, stop, speak, listen, ack } = voice;
-  return { level, phase, unlock, stop, speak, listen, ack };
+  return { level, phase, unlock, stop, speak, listen, ack, prime: voice.prime };
 }

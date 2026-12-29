@@ -233,6 +233,7 @@ function App() {
   const [sound, setSound] = useState(true),
     input = useRef(),
     serial = useRef(0),
+    previousTurn = useRef(null),
     request = useRef(),
     scroll = useRef(),
     dbReady = useRef();
@@ -330,6 +331,7 @@ function App() {
   }
   function home() {
     cancel();
+    previousTurn.current = null;
     setEntry(false);
     setText("");
     setReply(null);
@@ -348,13 +350,18 @@ function App() {
       cancel();
       return;
     }
+    const previous = reply;
     home();
+    if (previous?.followup) previousTurn.current = previous;
     voice.unlock();
     setListening(true);
     voice.listen(sound).then(() => setListening(false));
   }
   function show(result, q) {
     if (sound) voice.speak(result.answer);
+    if (sound && result.followup)
+      voice.prime([answerFor(result.followup).answer]);
+    if (sound && result.action === "search") voice.prime(["我帮你查一下。"]);
     setReply({ ...result, question: q });
   }
   async function ask(raw) {
@@ -371,9 +378,11 @@ function App() {
       q,
       list.find((n) => n.id === "name")?.text || "",
       list.filter((n) => n.id !== "name"),
-      reply,
+      reply || previousTurn.current,
     );
+    previousTurn.current = null;
     if (result.change) {
+      setReply({ question: q, answer: "正在保存…" });
       try {
         await mutate(result.change);
       } catch {

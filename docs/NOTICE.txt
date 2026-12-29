@@ -52,7 +52,7 @@ SPDX-License-Identifier: Unicode-3.0
 
 Wikipedia excerpts (when requested): respective article contributors, adapted to brief plain-text introductions. See the article link shown with each excerpt. CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 
-Nine fixed voice clips were generated with Kokoro 82M v1.1-zh by hexgrad (Apache-2.0), via Sherpa-ONNX. No model weights are redistributed.
+Twenty-five fixed voice clips were generated with Kokoro 82M v1.1-zh by hexgrad (Apache-2.0), via Sherpa-ONNX. No model weights are redistributed.
 https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
 
 react
