@@ -1,0 +1,188 @@
+.leoComposer {
+  --ink: #f3f4fc;
+  --faint: #b5bbcb;
+  width: min(620px, 100%);
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  isolation: isolate;
+  animation: enterField 0.29s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+@keyframes enterField {
+  from {
+    transform: translateY(9px) scale(0.965);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.encounter .leoComposer form.orbitField {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  max-width: none;
+  gap: 8px;
+  padding: 9px 10px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 30px;
+  background:
+    linear-gradient(120deg, #141a26eb, #0e1118ed 52%, #211c1ce6) padding-box,
+    linear-gradient(110deg, #98bdde80, #fff2 48%, #e8bb9357) border-box;
+  box-shadow:
+    0 12px 48px #0006,
+    inset 0 1px #ffffff0d;
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  transition: box-shadow 0.2s;
+}
+.encounter .leoComposer form.orbitField:focus-within {
+  box-shadow:
+    0 0 0 2px #cae6ff25,
+    inset 0 1px 1px #ffffff21,
+    0 12px 48px #0007,
+    0 0 30px #72baff12;
+}
+.orbitLabel {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.encounter .leoComposer #meetQ,
+.encounter .leoComposer #meetQ:focus-visible {
+  display: block;
+  appearance: none;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  height: 44px;
+  min-height: 0;
+  line-height: 1.45;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  text-indent: 0;
+  text-align: left;
+  outline: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+  color: var(--ink);
+  caret-color: #ffdebd;
+}
+.encounter .leoComposer #meetQ::placeholder {
+  color: var(--faint);
+  font-size: 16px;
+  font-weight: 400;
+  opacity: 1;
+}
+.encounter .orbitField button,
+.encounter .orbitField button[type="submit"] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #dce2ef;
+  box-shadow: none;
+  background: transparent;
+  transition:
+    color 0.16s,
+    background-color 0.16s,
+    transform 0.16s;
+}
+.encounter .orbitField button[type="submit"] {
+  color: #151923;
+  background: linear-gradient(135deg, #e3edff, #fff7ed 60%, #ffdebe);
+}
+.encounter .orbitField button[type="submit"]:disabled {
+  color: #9aa2b1;
+  background: #ffffff14;
+  opacity: 1;
+  cursor: default;
+}
+.encounter .orbitField button.foldField:hover {
+  background: #ffffff0d;
+  color: white;
+}
+.encounter .orbitField button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.encounter .quickKeys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2.6vw, 27px);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 8px);
+}
+.encounter .quickKeys[hidden] {
+  display: none;
+}
+.encounter .quickKeys button {
+  font: inherit;
+  font-size: 14px;
+  color: #bcc3cf;
+  min-height: 44px;
+  min-width: 44px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  padding: 0 4px;
+  transition: color 0.2s;
+}
+.encounter .quickKeys button:hover {
+  color: #ffdfbc;
+}
+.encounter .leoComposer button:focus-visible {
+  outline: 2px solid #d1eaff;
+  outline-offset: 3px;
+}
+@media (max-width: 620px) {
+  .encounter .leoComposer form.orbitField {
+    padding: 6px;
+    gap: 3px;
+    border-radius: 26px;
+  }
+  .encounter .leoComposer #meetQ,
+  .encounter .leoComposer #meetQ:focus-visible,
+  .encounter .leoComposer #meetQ::placeholder {
+    font-size: 16px;
+  }
+  .encounter .quickKeys button {
+    font-size: 13px;
+  }
+}
+@media (max-height: 560px), (max-width: 325px) {
+  .encounter .quickKeys {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .leoComposer {
+    animation: none !important;
+  }
+}

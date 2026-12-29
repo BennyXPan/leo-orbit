@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+.vercel/
+.env*
+*.log
+*.sqlite*
+*.db*
+*.key
+profile/
+playwright-report/
+test-results/
+coverage/
