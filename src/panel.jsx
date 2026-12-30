@@ -29,7 +29,84 @@ import {
 import { excerpts } from "./library";
 import { nameOK } from "./answers";
 import { clean } from "./vault";
+import { deviceStatus, prepareDevice } from "./deviceChat";
 import "./panel.css";
+
+function DeviceModels() {
+  const [profile, setProfile] = useState(null);
+  const [progress, report] = useState(null);
+  const [message, tell] = useState("");
+  const task = useRef(null);
+  useEffect(() => {
+    let mounted = true;
+    deviceStatus().then((p) => {
+      if (mounted) setProfile(p);
+    });
+    return () => {
+      mounted = false;
+      task.current?.abort();
+    };
+  }, []);
+  if (!profile) return null;
+  async function install() {
+    const { signal } = (task.current = new AbortController());
+    tell("");
+    report(0);
+    try {
+      await prepareDevice(profile, signal, report);
+      const fresh = await deviceStatus();
+      if (!signal.aborted) {
+        setProfile(fresh);
+        if (fresh && !fresh.ready) tell("继续下载剩余语言包，完成后自动启用。");
+      }
+    } catch {
+      if (!signal.aborted) tell("下载未完成。可以稍后重试，基础对话仍可用。");
+    } finally {
+      if (!signal.aborted) report(null);
+    }
+  }
+  const next = profile.states.findIndex((s) => s !== "available");
+  return (
+    <section className="prefsGroup">
+      <h3>设备端对话</h3>
+      <div className="voiceChoice">
+        <div aria-live="polite">
+          <strong>
+            {profile.ready
+              ? "本机模型已就绪"
+              : next === 0
+                ? "浏览器模型"
+                : "中英翻译包"}
+          </strong>
+          <small>
+            {profile.ready
+              ? profile.language === "zh"
+                ? "直接用中文对话"
+                : "在本机翻译并回答"
+              : progress === null
+                ? "可选下载，建议使用无线网络。模型可能占用数 GB。"
+                : "正在下载 " + progress + "%"}
+          </small>
+        </div>
+        {!profile.ready &&
+          (progress === null ? (
+            <button onClick={install}>下载</button>
+          ) : (
+            <button
+              onClick={() => {
+                task.current?.abort();
+                report(null);
+                tell("已停止等待下载。");
+              }}
+            >
+              取消
+            </button>
+          ))}
+      </div>
+      {message && !profile.ready && <small role="status">{message}</small>}
+    </section>
+  );
+}
 
 const headings = {
   menu: "Leo",
@@ -557,6 +634,7 @@ export default function Panel({
                 [2.2, "慢慢说"],
               ]}
             />
+            <DeviceModels />
             <form onSubmit={saveName}>
               <label htmlFor="nickname">我的称呼</label>
               <div className="nickLine">

@@ -15,7 +15,8 @@ import {
   Globe2,
   ChevronRight,
 } from "lucide-react";
-import { recall } from "./library.js";
+import { respond, appendTurn } from "./dialogue.js";
+import { deviceChat } from "./deviceChat.js";
 import { getSource, syncSource } from "./sources.js";
 import Panel from "./panel.jsx";
 import { Cinema } from "./cinema.jsx";
@@ -70,7 +71,7 @@ function App() {
   const [sound, setSound] = useState(true),
     input = useRef(),
     serial = useRef(0),
-    previousTurn = useRef(null),
+    turns = useRef([]),
     request = useRef(),
     scroll = useRef(),
     dbReady = useRef();
@@ -113,7 +114,7 @@ function App() {
       ) {
         setHistory((rows) => rows.filter((r) => !r.evidence));
         setReply((row) => (row?.evidence ? null : row));
-        if (previousTurn.current?.evidence) previousTurn.current = null;
+        if (turns.current.some((t) => t.evidence)) turns.current = [];
         if (!automatic) voice.hush();
       }
     } finally {
@@ -212,6 +213,7 @@ function App() {
   });
   async function mutate({ id, value }) {
     if (id) {
+      turns.current = [];
       setReply(null);
       setHistory([]);
     }
@@ -230,7 +232,7 @@ function App() {
   }
   function home() {
     cancel();
-    previousTurn.current = null;
+    turns.current = [];
     setEntry(false);
     setText("");
     setReply(null);
@@ -255,9 +257,11 @@ function App() {
       cancel();
       return;
     }
-    const previous = reply;
-    home();
-    if (previous?.followup) previousTurn.current = previous;
+    // Changing input methods continues the current thread.
+    cancel();
+    setEntry(false);
+    setText("");
+    setReply(null);
     voice.listen(sound);
   }
   function hole() {
@@ -278,6 +282,7 @@ function App() {
       voice.prime([answerFor(result.followup).answer]);
     if (sound && result.action === "search") voice.prime(["我帮你查一下。"]);
     const item = { ...result, question: q, updated: Date.now() };
+    turns.current = appendTurn(turns.current, item);
     setReply(item);
     setHistory((rows) => [item, ...rows].slice(0, 30));
   }
@@ -291,15 +296,21 @@ function App() {
     const id = serial.current;
     const list = (await dbReady.current) || rows;
     if (id !== serial.current) return;
-    const result =
-      recall(q, sourceData.current?.docs) ||
-      answerFor(
-        q,
-        list.find((n) => n.id === "name")?.text || "",
-        list.filter((n) => n.id !== "name"),
-        reply || previousTurn.current,
-      );
-    previousTurn.current = null;
+    const controller = new AbortController();
+    request.current = controller;
+    const result = await respond({
+      q,
+      turns: turns.current,
+      name: list.find((n) => n.id === "name")?.text || "",
+      notes: list.filter((n) => n.id !== "name"),
+      docs: sourceData.current?.docs || [],
+      deviceChat,
+      signal: controller.signal,
+      onThinking: () => setBusy("chat"),
+    });
+    if (id !== serial.current || controller.signal.aborted) return;
+    setBusy(false);
+    if (result.redact) return show(result, "已隐藏敏感信息");
     if (result.change) {
       setReply({ question: q, answer: "正在保存…" });
       try {
@@ -318,7 +329,7 @@ function App() {
       id = serial.current;
     const controller = new AbortController();
     request.current = controller;
-    setBusy(true);
+    setBusy("search");
     if (sound) voice.speak("我帮你查一下。");
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
@@ -359,13 +370,15 @@ function App() {
   const caption = voice.caption;
   const heading =
     caption ||
-    (busy
-      ? "正在查百科"
-      : reply
-        ? reply.answer
-        : capturing
-          ? "我在听"
-          : greeting() + (name ? "，" + name : ""));
+    (busy === "chat"
+      ? "正在想"
+      : busy
+        ? "正在查百科"
+        : reply
+          ? reply.answer
+          : capturing
+            ? "我在听"
+            : greeting() + (name ? "，" + name : ""));
   const toggleSound = () => {
     if (sound) voice.hush();
     else if (!capturing) voice.speak("我在。");
@@ -460,7 +473,9 @@ function App() {
                 {heading}
               </h1>
               <div className="sub">
-                {busy ? (
+                {busy === "chat" ? (
+                  "随时可以打断"
+                ) : busy ? (
                   "正在核对词条"
                 ) : caption ? (
                   <button onClick={() => voice.finish()}>
@@ -589,11 +604,13 @@ function App() {
           notice={notice}
           history={history}
           clear={() => {
+            turns.current = [];
             setHistory([]);
             setReply(null);
           }}
           restore={(row) => {
             dismiss();
+            turns.current = [row];
             setReply(row);
           }}
           dismiss={dismiss}
