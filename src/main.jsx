@@ -1,3 +1,4 @@
+import { lookupArticle } from "../api/ask.js";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { respond, appendTurn } from "./dialogue.js";
 import { deviceChat } from "./deviceChat.js";
+import { createMacLink, macEntry } from "./macLink.js";
 import { getSource, syncSource } from "./sources.js";
 import Panel from "./panel.jsx";
 import { Cinema } from "./cinema.jsx";
@@ -57,7 +59,7 @@ function App() {
     [entry, setEntry] = useState(false),
     [text, setText] = useState(""),
     [reply, setReply] = useState(null),
-    [panel, setPanel] = useState(false),
+    [panel, setPanel] = useState(() => (macEntry() ? "mac" : false)),
     [notice, setNotice] = useState(""),
     [pace, newPace] = useState(() => {
       const p = Number(preference("pace", 1));
@@ -86,6 +88,34 @@ function App() {
       if (micFailure) setEntry(true);
     },
   });
+  const [macView, setMacView] = useState(() => ({
+    state: macEntry() ? "intro" : "public",
+  }));
+  const [mac] = useState(() =>
+    createMacLink((next) => {
+      // Stop both directions before changing mode. The public thread and
+      // its stored notes never receive anything that came from the port.
+      cancel();
+      turns.current = [];
+      setText("");
+      setEntry(false);
+      setReply(null);
+      setPanel(
+        next.state === "connected" || next.state === "public" ? false : "mac",
+      );
+      setMacView(next);
+    }),
+  );
+  const privateMode = macView.state !== "public";
+  const locked = privateMode && macView.state !== "connected";
+  useEffect(() => {
+    const leave = () => mac.disconnect();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      mac.release();
+    };
+  }, [mac]);
   const setPace = (value) => {
     voice.hush();
     newPace(value);
@@ -122,6 +152,7 @@ function App() {
     }
   };
   useEffect(() => {
+    if (privateMode) return;
     const refreshSource = () => {
       if (document.hidden) return;
       sourceChange(() => syncSource(false), true).catch(() => {});
@@ -135,10 +166,11 @@ function App() {
     document.addEventListener("visibilitychange", refreshSource);
     return () => {
       ++sourceSeq.current;
+      sourceBusy.current = false;
       clearInterval(interval);
       document.removeEventListener("visibilitychange", refreshSource);
     };
-  }, []);
+  }, [privateMode]);
   const setDelay = (value) => {
     setPause(value);
     rememberPref("pause", value);
@@ -156,10 +188,10 @@ function App() {
     }
   }
   useEffect(() => {
-    dbReady.current = refresh();
+    if (mac.state === "public") dbReady.current = refresh();
     const update = () => {
       if (!document.hidden) {
-        dbReady.current = refresh();
+        if (mac.state === "public") dbReady.current = refresh();
       } else {
         cancel();
       }
@@ -177,7 +209,7 @@ function App() {
       window.visualViewport?.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", update);
     };
-  }, []);
+  }, [privateMode, mac]);
   useEffect(() => {
     if (scroll.current)
       scroll.current.scrollTop = voice.caption
@@ -199,7 +231,8 @@ function App() {
         home();
         return;
       }
-      if (entry || e.target.closest("button,input,textarea,a")) return;
+      if (entry || e.target.closest("button,input,textarea,a,h1.reading"))
+        return;
       if (e.key === " ") {
         e.preventDefault();
         if (!e.repeat) mic();
@@ -232,12 +265,14 @@ function App() {
   }
   function home() {
     cancel();
+    mac.reset();
     turns.current = [];
     setEntry(false);
     setText("");
     setReply(null);
   }
   function type() {
+    if (locked) return settings();
     cancel();
     voice.unlock();
     setEntry(true);
@@ -245,7 +280,7 @@ function App() {
   function settings(page = "menu") {
     cancel();
     setEntry(false);
-    setPanel(page);
+    setPanel(mac.state === "public" ? page : "mac");
   }
   const dismiss = () => {
     voice.hush();
@@ -253,6 +288,7 @@ function App() {
     setNotice("");
   };
   function mic() {
+    if (locked) return settings();
     if (voice.running || busy) {
       cancel();
       return;
@@ -276,6 +312,7 @@ function App() {
     mic();
   }
   function show(result, q) {
+    if (mac.state !== "public") return;
     if (sound)
       voice.speak(result.change?.value ? "好的，我记住了。" : result.answer);
     if (sound && result.followup)
@@ -287,6 +324,8 @@ function App() {
     setHistory((rows) => [item, ...rows].slice(0, 30));
   }
   async function ask(raw, inCall = false) {
+    // Ignore callbacks from an input mounted in a different mode.
+    if (macView.state !== mac.state) return;
     const q = raw.trim();
     if (!q) return;
     cancel(inCall === true || voice.running);
@@ -294,6 +333,34 @@ function App() {
     setEntry(false);
     setText("");
     const id = serial.current;
+    if (mac.state !== "public") {
+      if (mac.state !== "connected") return settings();
+      const controller = new AbortController();
+      request.current = controller;
+      setBusy("chat");
+      setReply(null);
+      try {
+        const response = await mac.ask(q, controller.signal);
+        if (
+          id !== serial.current ||
+          controller.signal.aborted ||
+          mac.state !== "connected"
+        )
+          return;
+        setReply({ ...response, question: q, personal: true });
+        if (sound) voice.speak(response.answer);
+      } catch (error) {
+        if (
+          id === serial.current &&
+          !controller.signal.aborted &&
+          mac.state === "connected"
+        )
+          setNotice(error.message || "Mac 暂时无法回答，请重试。");
+      } finally {
+        if (id === serial.current) setBusy(false);
+      }
+      return;
+    }
     const list = (await dbReady.current) || rows;
     if (id !== serial.current) return;
     const controller = new AbortController();
@@ -323,6 +390,7 @@ function App() {
     if (id === serial.current) show(result, q);
   }
   async function search() {
+    if (mac.state !== "public") return;
     cancel(voice.running);
     voice.unlock();
     const { term, question } = reply,
@@ -333,24 +401,16 @@ function App() {
     if (sound) voice.speak("我帮你查一下。");
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
-      const res = await fetch("https://leo-orbit-bxp.vercel.app/api/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: term }),
-        signal: controller.signal,
-        referrerPolicy: "no-referrer",
-        credentials: "omit",
-      });
+      const article = await lookupArticle(term, controller.signal);
       if (id !== serial.current) return;
-      if (res.status === 404) {
+      if (!article) {
         show(
           { answer: "没有找到准确的词条。换一个更具体的名字试试。" },
           question,
         );
         return;
       }
-      if (!res.ok) throw Error();
-      const { answer, source, title } = await res.json();
+      const { answer, source, title } = article;
       if (
         !answer ||
         !/^https:\/\/(?:zh|en)\.wikipedia\.org\/(?:wiki|zh-cn)\//.test(source)
@@ -378,7 +438,14 @@ function App() {
           ? reply.answer
           : capturing
             ? "我在听"
-            : greeting() + (name ? "，" + name : ""));
+            : locked
+              ? "连接我的 Mac"
+              : greeting() + (!privateMode && name ? "，" + name : ""));
+  const reading =
+    !!reply &&
+    !busy &&
+    !caption &&
+    (heading.length > 96 || heading.includes("\n"));
   const toggleSound = () => {
     if (sound) voice.hush();
     else if (!capturing) voice.speak("我在。");
@@ -418,6 +485,19 @@ function App() {
           <img alt="" src="./leo.svg" />
           <span>LEO</span>
         </button>
+        {privateMode && (
+          <button
+            className="macBadge"
+            onClick={() => settings()}
+            aria-label="Mac 连接状态"
+          >
+            {macView.state === "connected"
+              ? "Mac 个人模式"
+              : macView.state === "pending"
+                ? "等待授权"
+                : "Mac 未连接"}
+          </button>
+        )}
         <button
           className="visitor"
           onClick={() => settings()}
@@ -439,7 +519,7 @@ function App() {
         {entry ? (
           <>
             <div className="prompt" aria-live="polite">
-              {notice || "想问点什么？"}
+              {notice || (privateMode ? "向我的 Mac 提问" : "想问点什么？")}
             </div>
             <Composer
               input={input}
@@ -450,8 +530,13 @@ function App() {
                 setEntry(false);
                 setNotice("");
               }}
+              privateMode={privateMode}
               send={ask}
-              suggestions={examples}
+              suggestions={
+                privateMode
+                  ? ["我最近在做什么？", "我今天有哪些待办？", "我是谁？"]
+                  : examples
+              }
             />
           </>
         ) : (
@@ -469,7 +554,13 @@ function App() {
                   </button>
                 </div>
               )}
-              <h1 ref={scroll} className={heading.length > 23 ? "prose" : ""}>
+              <h1
+                ref={scroll}
+                className={
+                  reading ? "prose reading" : heading.length > 23 ? "prose" : ""
+                }
+                tabIndex={reading ? 0 : undefined}
+              >
                 {heading}
               </h1>
               <div className="sub">
@@ -483,8 +574,20 @@ function App() {
                   </button>
                 ) : capturing && !reply ? (
                   "停顿后自动回答，可连续提问"
+                ) : locked ? (
+                  <button onClick={() => settings()}>
+                    选择对话模式 <ChevronRight size={16} />
+                  </button>
                 ) : !reply ? (
                   "轻触黑洞，直接说话"
+                ) : reply.personal ? (
+                  <span className="macOrigin">
+                    {reply.title
+                      ? "出自 · " + reply.title
+                      : reply.cloud
+                        ? "GPT‑6.3 Astra · 仅本次可见"
+                        : "本机回答 · 仅本次可见"}
+                  </span>
                 ) : reply.source ? (
                   <a
                     href={reply.source}
@@ -583,6 +686,9 @@ function App() {
       </section>
       {panel && (
         <Panel
+          key={panel}
+          mac={mac}
+          macView={macView}
           initial={name}
           notes={notes}
           storageError={storageError}

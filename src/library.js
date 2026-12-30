@@ -31,13 +31,8 @@ export function excerpts(docs, question = "", planOnly = false) {
         )
       )
         continue;
-      for (let i = 0; i < text.length; i += 130)
-        lines.push({
-          id: d.id,
-          title: d.title,
-          text: text.slice(i, i + 140),
-          updated: d.updated,
-        });
+      // Rank whole sentences so the winning citation includes its conclusion.
+      lines.push({ id: d.id, title: d.title, text, updated: d.updated });
     }
     if (!lines.length) continue;
     const focus =
@@ -93,10 +88,8 @@ export function recall(question, docs) {
   const found = excerpts(docs, recent || planning ? "" : question, planning);
   const hit = found[0];
   if (!hit) return null;
-  let answer = hit.text.replace(/[。！？]+$/, "");
-  if (answer.length > 87) answer = answer.slice(0, 86) + "…";
   return {
-    answer: answer + (answer.endsWith("…") ? "" : "。"),
+    answer: /[。！？…!?]$/u.test(hit.text) ? hit.text : hit.text + "。",
     action: "notes",
     evidence: { title: hit.title, id: hit.id, excerpt: hit.text },
   };

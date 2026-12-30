@@ -8,6 +8,7 @@ import {
   X,
   Trash2,
   FolderSync,
+  Monitor,
   Library,
   ListChecks,
   MessagesSquare,
@@ -30,6 +31,7 @@ import { excerpts } from "./library";
 import { nameOK } from "./answers";
 import { clean } from "./vault";
 import { deviceStatus, prepareDevice } from "./deviceChat";
+import { MAC_APP } from "./macLink";
 import "./panel.css";
 
 function DeviceModels() {
@@ -110,6 +112,7 @@ function DeviceModels() {
 
 const headings = {
   menu: "Leo",
+  mac: "我的 Mac",
   history: "对话记录",
   notes: "我的资料",
   source: "连接本机资料",
@@ -143,7 +146,69 @@ function Group({ value, options, change, label }) {
     </section>
   );
 }
+function MacConnect({ mac, view, dismiss }) {
+  const connected = view.state === "connected";
+  const pending = view.state === "pending";
+  return (
+    <section className="macConnect">
+      <div role="status" className="sourceBox">
+        <Monitor aria-hidden="true" />
+        <div>
+          <strong>
+            {connected
+              ? "已连接个人空间"
+              : pending
+                ? "等待 Mac 授权"
+                : view.state === "intro"
+                  ? "在这台 Mac 上使用"
+                  : "未连接"}
+          </strong>
+          <small>
+            {view.message ||
+              (connected
+                ? "关闭授权窗口会断开连接。"
+                : pending
+                  ? "在新窗口确认连接，并让它保持打开。"
+                  : "先在本机启动 Leo，再连接个人空间。")}
+          </small>
+        </div>
+      </div>
+      <p>
+        提问会交给这台 Mac
+        处理。个人回答只在当前页面显示和朗读，不加入公开版记录。浏览器语音识别可能联网。
+      </p>
+      {connected ? (
+        <button className="connect" onClick={dismiss}>
+          继续对话
+        </button>
+      ) : pending ? (
+        <button className="connect" onClick={mac.disconnect}>
+          取消连接
+        </button>
+      ) : (
+        <button className="connect" onClick={mac.connect}>
+          {view.state === "intro" ? "连接我的 Mac" : "重新连接"}
+        </button>
+      )}
+      {connected && <button onClick={mac.disconnect}>断开连接</button>}
+      <button onClick={mac.toPublic}>返回公开模式</button>
+      {!connected && (
+        <a
+          className="directMac"
+          target="_blank"
+          rel="noopener noreferrer"
+          href={MAC_APP}
+        >
+          直接打开本机版 <ArrowRight aria-hidden="true" />
+        </a>
+      )}
+    </section>
+  );
+}
+
 export default function Panel({
+  mac,
+  macView,
   initial,
   notes,
   mutate,
@@ -257,6 +322,17 @@ export default function Panel({
       <ChevronRight />
     </button>
   );
+  const connectMac = (
+    <button
+      className="panelRow"
+      onClick={mac.connect}
+      aria-label="连接我的 Mac"
+    >
+      <Monitor aria-hidden="true" />
+      连接我的 Mac
+      <ChevronRight aria-hidden="true" />
+    </button>
+  );
   const link = () => {
     if (canLink) return manage(chooseSource);
     fileInput.current.click();
@@ -273,7 +349,7 @@ export default function Panel({
     >
       <div className="sheet" ref={sheet}>
         <header>
-          {page !== "menu" && (
+          {page !== "menu" && page !== "mac" && (
             <button
               aria-label="返回菜单"
               onClick={() => change(page === "doc" ? from : "menu")}
@@ -289,6 +365,9 @@ export default function Panel({
             <X />
           </button>
         </header>
+        {page === "mac" && (
+          <MacConnect mac={mac} view={macView} dismiss={dismiss} />
+        )}
         {page === "menu" && (
           <>
             <div className="microActions">
@@ -307,6 +386,7 @@ export default function Panel({
               </button>
             </div>
             <nav className="choices">
+              {connectMac}
               {jump("time", History)}
               {jump("history", MessagesSquare, history.length || null)}
               {jump(
@@ -634,6 +714,7 @@ export default function Panel({
                 [2.2, "慢慢说"],
               ]}
             />
+            {connectMac}
             <DeviceModels />
             <form onSubmit={saveName}>
               <label htmlFor="nickname">我的称呼</label>

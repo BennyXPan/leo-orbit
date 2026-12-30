@@ -64,8 +64,8 @@ export async function prepare() {
 
 let generation = 0;
 export async function render(text) {
-  if (typeof text !== "string" || !text.trim() || text.length > 640)
-    throw new TypeError("Expected a short utterance");
+  if (typeof text !== "string" || !text.trim())
+    throw new TypeError("Expected speech text");
   const epoch = generation;
   await prepare();
   if (epoch !== generation)

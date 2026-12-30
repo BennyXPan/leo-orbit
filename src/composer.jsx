@@ -8,6 +8,7 @@ export function Composer({
   value,
   setValue,
   pending,
+  privateMode,
   close,
   send,
   suggestions = [],
@@ -43,7 +44,11 @@ export function Composer({
           autoComplete="off"
           enterKeyHint="send"
           aria-label="向 Leo 提问"
-          placeholder="问 Leo，或说「记住…」"
+          spellCheck={privateMode ? false : undefined}
+          autoCorrect={privateMode ? "off" : undefined}
+          placeholder={
+            privateMode ? "向我的 Mac 提问" : "问 Leo，或说「记住…」"
+          }
           value={value}
           maxLength={500}
           disabled={pending}

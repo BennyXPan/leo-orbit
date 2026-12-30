@@ -216,6 +216,7 @@ function segment(text) {
         break;
       }
     }
+    if (/[\uD800-\uDBFF]/.test(text[cut - 1])) cut++;
     chunks.push(text.slice(0, cut));
     text = text.slice(cut);
   }

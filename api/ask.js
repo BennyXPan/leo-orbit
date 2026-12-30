@@ -82,60 +82,23 @@ function articleName(question) {
 }
 
 function spokenIntro(text) {
-  // TextExtracts gives plain text. Drop pronunciation, dates in brackets,
-  // citation numbers and long lists of honorifics before picking complete sentences.
-  let lead = text.split(/\n\s*\n|==/u)[0].slice(0, 600);
-  for (let i = 0; i < 4 && /[（(]/u.test(lead); i++) {
-    lead = lead.replace(/[（(][^()（）]*[)）]/gu, "");
-  }
-  lead = lead
+  // exintro selects the lead. Preserve all lead paragraphs including their
+  // punctuation, instead of cutting words, clauses or subsequent sentences.
+  const lead = text
+    .split(/^==/mu, 1)[0]
     .replace(/\[\d+(?:[-–,，]\d+)*\]/g, "")
-    .replace(/(?:，(?:CH|CBE|FRS|FRSA|OM|KBE|OBE)\b)+/g, "")
-    .replace(/\s+/g, " ")
-    .replace(/，是一(?=种|类|位)/g, "是一")
+    .replace(/[^\S\n]+/gu, " ")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (
-    !lead ||
+    !/\p{Script=Han}/u.test(lead) ||
     /(?:可以指|可能指|可以是指|主要指|通常指以下|消歧[义義])/.test(
       lead.slice(0, 50),
-    )
+    ) ||
+    /[<>{}]/.test(lead)
   )
     return null;
-  const sentences = lead.match(/[^。！？]+[。！？]/gu) || [];
-  let answer = "";
-  for (const sentence of sentences.slice(0, 2)) {
-    if (answer.length >= 42 || (answer && answer.length + sentence.length > 95))
-      break;
-    if (sentence.length > 78) {
-      // Prefer the end of a defining clause over a list of dates, jobs or names.
-      const rest = sentence.slice(18);
-      const cut = rest.search(
-        /；|，(?:曾任|并于[0-9]|于[0-9]|总部|后于[0-9]|现任|历任)/u,
-      );
-      if (cut >= 0 && cut < 90) {
-        answer += sentence.slice(0, 18 + cut).trim() + "。";
-        break;
-      }
-    }
-    if (answer.length + sentence.length > 145) break;
-    answer += sentence.trim();
-  }
-  if (
-    !answer &&
-    !sentences.length &&
-    lead.length <= 115 &&
-    !/[，、：:；…]$/.test(lead)
-  ) {
-    answer = lead + "。";
-  }
-  if (
-    !answer ||
-    answer.length < 7 ||
-    !/\p{Script=Han}/u.test(answer) ||
-    /[<>{}[\]()（）]|…/.test(answer)
-  )
-    return null;
-  return answer;
+  return lead;
 }
 
 // A match must be the original title or the end of an explicit MediaWiki
@@ -150,7 +113,12 @@ function matchesTitle(query, term, page) {
   return page.title === current || page.varianttitles?.["zh-cn"] === term;
 }
 
-async function encyclopedia(term) {
+export async function lookupArticle(question, signal) {
+  const term = articleName(question);
+  return term ? encyclopedia(term, signal, true) : null;
+}
+
+async function encyclopedia(term, signal, fromBrowser = false) {
   const url = new URL("/w/api.php", wiki);
   url.search = new URLSearchParams({
     action: "query",
@@ -165,16 +133,18 @@ async function encyclopedia(term) {
     ppprop: "disambiguation",
     exintro: "1",
     explaintext: "1",
-    exchars: "400",
   });
+  if (fromBrowser) url.searchParams.set("origin", "*");
   const result = await fetch(url, {
+    referrerPolicy: "no-referrer",
+    credentials: "omit",
     headers: {
-      "User-Agent": agent,
+      ...(fromBrowser ? {} : { "User-Agent": agent }),
       "Accept-Language": "zh-CN, zh-Hans;q=0.9",
       Accept: "application/json",
     },
     redirect: "error",
-    signal: AbortSignal.timeout(4400),
+    signal: signal || AbortSignal.timeout(4400),
   });
   if (!result.ok) throw new Error("Wikipedia unavailable");
   const data = await result.json();

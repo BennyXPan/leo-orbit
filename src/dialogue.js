@@ -54,7 +54,7 @@ export function generalHistory(turns) {
       break;
     history.unshift({
       q: t.question.slice(0, 500),
-      answer: t.answer.slice(0, 500),
+      answer: t.answer,
     });
   }
   return history;
@@ -94,7 +94,7 @@ function resolve(text, raw, turns, name, notes, docs) {
   )
     return {
       answer: prev
-        ? "你刚才说的是「" + prev.question.slice(0, 120) + "」。"
+        ? "你刚才说的是「" + prev.question + "」。"
         : "这是这次对话里的第一句。",
     };
   if (prev?.evidence && sourceFollow.test(text)) {
@@ -297,7 +297,7 @@ export async function respond({
         signal,
       });
       if (typeof answer === "string" && answer.trim() && !signal?.aborted)
-        return { ...draftFromModel(answer.trim().slice(0, 500)), reset };
+        return { ...draftFromModel(answer.trim()), reset };
     } catch {
       // Cancellation is also checked by the UI before publishing the answer.
     }

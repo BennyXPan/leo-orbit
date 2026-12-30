@@ -92,3 +92,59 @@ test("不播报虚构的执行结果，不接收过时回复", async (t) => {
   control.abort();
   assert.equal(await req, null);
 });
+
+test("长回答可分段生成，模型容量不足仅移除旧问答，不裁切当前输出", async (t) => {
+  const paragraphs = [
+    "开头。",
+    "这一段很长，".repeat(150),
+    "\n\n最后一个例子。",
+  ];
+  let attempts = 0;
+  mock(t, {
+    availability: async () => "available",
+    create: async ({ initialPrompts }) => {
+      attempts++;
+      assert.doesNotMatch(initialPrompts[0].content, /只输出一两句|under 35/);
+      if (initialPrompts.length > 1)
+        throw new DOMException("context full", "QuotaExceededError");
+      return {
+        async *promptStreaming() {
+          yield* paragraphs;
+        },
+      };
+    },
+  });
+  assert.equal(
+    await deviceChat({
+      q: "给个详细解释",
+      history: [{ q: "问题", answer: "较长的历史".repeat(100) }],
+    }),
+    paragraphs.join(""),
+  );
+  assert.equal(attempts, 2);
+});
+test("翻译器只接受短片段时，按实际容量拆分并合并所有输出", async (t) => {
+  const long = "longexample".repeat(130) + "ending";
+  mock(
+    t,
+    {
+      availability: async ({ expectedOutputs }) =>
+        expectedOutputs[0].languages[0] === "zh" ? "unavailable" : "available",
+      create: async () => ({ prompt: async () => long }),
+    },
+    {
+      availability: async () => "available",
+      create: async ({ targetLanguage }) => ({
+        translate: async (s) => {
+          if (s.length > 60)
+            throw new DOMException("too long", "QuotaExceededError");
+          return targetLanguage === "en" ? "prompt" : s.replaceAll("e", "译");
+        },
+      }),
+    },
+  );
+  assert.equal(
+    await deviceChat({ q: "请展开说明" }),
+    long.replaceAll("e", "译"),
+  );
+});

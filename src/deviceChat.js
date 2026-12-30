@@ -71,7 +71,46 @@ const secret =
 const invalid =
   /https?:|<[^>]+>|我(?:记得|知道你)|你(?:曾经|上次|喜欢|之前|正在|的名字是)|(?:我会|我帮你|已|成功).{0,8}(?:添加|提醒|安排|发送|写入|删除|保存|记下|设置|创建|查过|更改)/;
 
-async function generate(q, history, signal) {
+// A browser translator may have a smaller *per-call* quota than the model.
+// Retry whole paragraphs or sentence groups without shortening the answer.
+async function translateFull(api, text, signal, progress) {
+  signal.throwIfAborted();
+  try {
+    const translated = await api.translate(text, { signal });
+    progress();
+    return translated;
+  } catch (error) {
+    if (
+      error?.name !== "QuotaExceededError" ||
+      text.length < 2 ||
+      signal.aborted
+    )
+      throw error;
+    let cut = Math.ceil(text.length / 2);
+    const split = text
+      .slice(0, cut)
+      .search(/(?:[.!?。？！]\s*|\s+)[^.!?。？！\s]*$/u);
+    if (split > cut / 2) cut = split + 1;
+    if (/[\uD800-\uDBFF]/.test(text[cut - 1])) cut++;
+    if (cut >= text.length) throw error;
+    const a = text.slice(0, cut);
+    const b = text.slice(cut);
+    const separator = /\n/.test(
+      (a.match(/\s+$/u)?.[0] || "") + (b.match(/^\s+/u)?.[0] || ""),
+    )
+      ? "\n"
+      : "";
+    const left = a.trim()
+      ? await translateFull(api, a.trim(), signal, progress)
+      : "";
+    const right = b.trim()
+      ? await translateFull(api, b.trim(), signal, progress)
+      : "";
+    return left + separator + right;
+  }
+}
+
+async function generate(q, history, signal, progress) {
   const profile = await deviceStatus();
   if (!profile?.ready || signal.aborted) return null;
   const zh = profile.language === "zh";
@@ -89,17 +128,19 @@ async function generate(q, history, signal) {
       return signal.throwIfAborted();
     }
     handles.push(handle);
+    progress();
     return handle;
   };
   try {
     const input = zh ? null : await create(1);
-    const translate = (text) => (zh ? text : input.translate(text, { signal }));
+    const translate = (text) =>
+      zh ? text : translateFull(input, text, signal, progress);
     const initialPrompts = [
       {
         role: "system",
         content: zh
-          ? "你叫 Leo，用自然口语简短作答。接着上下文回答，有歧义时只追问一件事。不能查看个人记录或执行操作，不猜用户信息。只输出一两句中文。"
-          : "You are Leo. Answer in one or two short conversational sentences, under 35 words. Follow the latest correction. If unclear, ask one short question. You cannot read files, remember personal facts or take actions. Do not infer identity. Plain text in English.",
+          ? "你叫 Leo。用自然中文接着上下文回答，按对方的要求和问题复杂程度决定详略。长回答用段落组织，讲清步骤、依据和例子。以最新纠正为准，有歧义时先确认。不能查看个人记录或执行操作，不猜用户信息。"
+          : "You are Leo. Answer naturally, in as much detail as requested or necessary. Organize longer explanations in paragraphs with relevant examples. Follow the latest correction. If unclear, ask one short question. You cannot read files, remember personal facts or take actions. Do not infer identity. Plain text in English.",
       },
     ];
     for (const turn of history.slice(-3)) {
@@ -110,24 +151,54 @@ async function generate(q, history, signal) {
       )
         continue;
       initialPrompts.push(
-        { role: "user", content: await translate(turn.q.slice(0, 180)) },
+        { role: "user", content: await translate(turn.q) },
         {
           role: "assistant",
-          content: await translate(turn.answer.slice(0, 180)),
+          content: await translate(turn.answer),
         },
       );
     }
-    const session = await create(0, { initialPrompts });
-    const answer = await session.prompt(await translate(q), { signal });
-    if (!answer?.trim() || answer.length > 500) return null;
+    const question = await translate(q);
+    let answer;
+    // The browser sets a context capacity. Drop old pairs first if a long
+    // answer used the entire window; never clip the answer being read.
+    for (;;) {
+      signal.throwIfAborted();
+      try {
+        const session = await create(0, { initialPrompts });
+        if (session.promptStreaming) {
+          const chunks = [];
+          for await (const chunk of session.promptStreaming(question, {
+            signal,
+          })) {
+            signal.throwIfAborted();
+            progress();
+            chunks.push(chunk);
+          }
+          answer = chunks.join("");
+        } else {
+          answer = await session.prompt(question, { signal });
+          progress();
+        }
+        break;
+      } catch (error) {
+        if (
+          error?.name !== "QuotaExceededError" ||
+          initialPrompts.length < 3 ||
+          signal.aborted
+        )
+          throw error;
+        initialPrompts.splice(1, 2);
+      }
+    }
+    if (!answer?.trim()) return null;
     const output = zh
       ? answer
-      : await (await create(2)).translate(answer, { signal });
+      : await translateFull(await create(2), answer, signal, progress);
     const text = output.trim().replace(/^(?:Leo|助手)\s*[:：]\s*/i, "");
     if (
       !text ||
       text === q ||
-      text.length > 180 ||
       !/\p{Script=Han}/u.test(text) ||
       secret.test(text) ||
       invalid.test(text)
@@ -155,17 +226,23 @@ export async function deviceChat({ q, history = [], signal }) {
       once: true,
     }),
   );
-  const timer = setTimeout(abort, 8500);
+  let timer;
+  const progress = () => {
+    clearTimeout(timer);
+    if (!controller.signal.aborted) timer = setTimeout(abort, 45000);
+  };
+  progress();
   signal?.addEventListener("abort", abort, { once: true });
   try {
     return await Promise.race([
-      generate(q, history, controller.signal),
+      generate(q, history, controller.signal, progress),
       timedOut,
     ]);
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
+    abort();
     signal?.removeEventListener("abort", abort);
   }
 }

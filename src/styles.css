@@ -877,3 +877,71 @@ dialog.memory {
     padding: 14px;
   }
 }
+
+/* Long replies share the same stage. The text alone scrolls while the
+   question, source link and voice controls stay reachable. */
+.encounter.answered:has(h1.reading)::after {
+  background: linear-gradient(
+    transparent,
+    #02030930 21%,
+    #020309cd 45%,
+    #02030988
+  );
+}
+.encounter .speech h1.reading {
+  text-align: start;
+  text-wrap: wrap;
+  line-height: 1.78;
+  letter-spacing: 0.015em;
+  font-size: clamp(17px, 2.3svh, 21px);
+  max-height: min(38svh, calc(var(--vh) - 315px));
+  padding: 6px 10px;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: #c2d6edaa #dfeeff0c;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.encounter .speech h1.reading:focus-visible {
+  border-radius: 12px;
+  outline-offset: 0;
+}
+@media (max-width: 620px) {
+  .encounter .speech h1.reading {
+    max-height: min(41svh, calc(var(--vh) - 292px));
+    padding-inline: 2px;
+    scrollbar-gutter: auto;
+    line-height: 1.75;
+  }
+}
+@media (max-height: 530px) {
+  .encounter .speech h1.reading {
+    max-height: max(3.2em, min(30svh, calc(var(--vh) - 242px)));
+    font-size: 16px;
+    padding-block: 0;
+    line-height: 1.6;
+  }
+}
+
+.mast .macBadge {
+  margin: 0 12px 0 auto;
+  font-size: 13px;
+  color: #d5e5fb;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 8px #030815;
+}
+.speech .sub:has(.macOrigin) {
+  max-width: 100%;
+}
+.speech .macOrigin {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+}
+@media (max-width: 400px) {
+  .mast .macBadge {
+    font-size: 12px;
+  }
+}

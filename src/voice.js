@@ -6,28 +6,26 @@ import { startConversation, isPlayback } from "./conversation.js";
 // Fixed replies work without downloading the on-demand synthesis model.
 const audioURL = (key) =>
   "./mandarin-11/" + key + (key === "start" ? ".wav" : ".m4a");
-function fragments(text) {
-  const pieces = [];
+// Bound individual synthesis jobs, never the total answer. Only the current
+// and next job are materialized, so a long reply can be stopped immediately.
+export function* fragments(text) {
   let part = "";
-  for (const group of text
-    .replace(/https?:\/\/\S+/gi, "链接")
-    .match(/[^。！？；，,、\n]+[。！？；，,、\n]?/gu) || []) {
-    if ((part + group).length > 54 && part) {
-      pieces.push(part);
+  const spoken = text.replace(/https?:\/\/[^\s，。！？；、）】]+/gi, "链接");
+  const lexical = /[\p{L}\p{N}]/u;
+  for (const [group] of spoken.matchAll(
+    /[^。！？；，,、\n]{1,54}[。！？；，,、\n]*|[。！？；，,、\n]+/gu,
+  )) {
+    if (part && part.length + group.length > 62) {
+      if (lexical.test(part)) yield part;
       part = "";
     }
     part += group;
-    while (part.length > 75) {
-      pieces.push(part.slice(0, 62));
-      part = part.slice(62);
-    }
-    if (/[。！？]$/.test(group) || part.length > 22) {
-      pieces.push(part);
+    if (/[。！？\n]$/.test(group) || part.length > 22) {
+      if (lexical.test(part)) yield part;
       part = "";
     }
   }
-  if (part) pieces.push(part);
-  return pieces;
+  if (lexical.test(part)) yield part;
 }
 function engine(callbacks, level, update) {
   const preloads = new Map();
@@ -124,6 +122,8 @@ function engine(callbacks, level, update) {
     set("status", "");
     level.current = 0;
     hush();
+    lastUtterance = "";
+    echoUntil = 0;
   }
   function playBuffer(t, buffer) {
     if (t !== task) return;
@@ -201,16 +201,21 @@ function engine(callbacks, level, update) {
         callbacks.current.onError(msg, false);
       }
     };
-    t.timer = setTimeout(
-      () => failed("语音暂时没有响应，请稍后重试。"),
-      Math.max(120000, 12000 + text.length * 1300),
-    );
+    function checkpoint() {
+      clearTimeout(t.timer);
+      t.timer = setTimeout(
+        () => failed("语音暂时没有响应，请稍后重试。"),
+        125000,
+      );
+    }
+    checkpoint();
     try {
-      const parts = prompts.has(text) ? [text] : fragments(text);
+      const parts = prompts.has(text) ? [text].values() : fragments(text);
       if (!ctx) throw Error("此设备未启用音频播放。");
-      // One sentence of look-ahead, with no late playback after cancellation.
       const prepare = (line) => render(t, line).catch((error) => ({ error }));
-      let next = prepare(parts[0] || text);
+      let line = parts.next().value;
+      if (!line) return hush();
+      let next = prepare(line);
       if (!prompts.has(text) && !modelReady) {
         // Give immediate audible feedback on the first free-form answer.
         const cue = await load("wait-brief");
@@ -229,15 +234,19 @@ function engine(callbacks, level, update) {
           }
         }
       }
-      for (let i = 0; i < parts.length; i++) {
+      while (line) {
         if (t !== task) return;
         const buffer = await next;
         if (t !== task) return;
         if (!buffer || buffer.error)
           throw Error("语音合成暂不可用，请稍后重试。");
-        lastUtterance = parts[i];
-        if (i + 1 < parts.length) next = prepare(parts[i + 1]);
+        checkpoint();
+        lastUtterance = line;
+        line = parts.next().value;
+        if (line) next = prepare(line);
         await playBuffer(t, buffer);
+        if (t !== task) return;
+        checkpoint();
       }
       if (t === task) hush();
     } catch (e) {
